@@ -62,7 +62,7 @@ export function buildYouTubeEmbedHtml(v: YouTubeVideoMeta): string {
   return `<figure class="yt-video" ${data} style="margin:1.5rem auto;${maxW}">` +
     `<a class="yt-video-link" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" aria-label="Reproducir vídeo: ${esc(title)}" ` +
     `style="display:block;position:relative;aspect-ratio:${ratio};border-radius:10px;overflow:hidden;background:#000">` +
-    `<img src="${youTubeThumb(id)}" alt="${esc(title)}" loading="lazy" decoding="async" width="480" height="360" style="width:100%;height:100%;object-fit:cover;display:block;margin:0;border-radius:0">` +
+    `<img src="${youTubeThumb(id)}" alt="${esc(title)}" loading="lazy" decoding="async" width="480" height="360" style="position:absolute;top:0;left:0;width:100% !important;height:100% !important;max-width:none !important;object-fit:cover;display:block;margin:0 !important;border-radius:0 !important">` +
     `<span class="yt-play" aria-hidden="true" style="position:absolute;left:50%;top:50%;width:68px;height:48px;margin:-24px 0 0 -34px;border-radius:14px;background:rgba(220,0,0,.92);display:flex;align-items:center;justify-content:center">` +
     `<span style="width:0;height:0;border-left:18px solid #fff;border-top:11px solid transparent;border-bottom:11px solid transparent;margin-left:4px"></span></span>` +
     `</a>${caption}</figure>`
