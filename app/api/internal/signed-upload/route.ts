@@ -1,7 +1,8 @@
 /**
  * POST /api/internal/signed-upload  (x-internal-secret required)
  * Body: { projectId, filename }
- * Returns a one-time signed upload URL for project-assets/{userId}/{projectId}/{filename},
+ * Returns a one-time signed upload URL for {bucket}/{userId}/{projectId}/{filename}
+ * (videos → public bucket project-videos, mp4/webm only, 20 MB; images → project-assets),
  * so large files (e.g. product videos) can be PUT straight to Supabase Storage,
  * bypassing Vercel's 4.5 MB request body limit. Also returns the public URL.
  */
@@ -27,9 +28,21 @@ export async function POST(req: NextRequest) {
   const { data: project } = await supabase.from('projects').select('user_id').eq('id', projectId).single()
   if (!project) return NextResponse.json({ error: 'project not found' }, { status: 404 })
 
+  // Videos live in their own public bucket (project-assets only accepts images).
+  const isVideo = /\.(mp4|webm)$/i.test(filename)
+  const bucket = isVideo ? 'project-videos' : 'project-assets'
+  if (isVideo) {
+    const { data: existing } = await supabase.storage.getBucket(bucket)
+    if (!existing) {
+      const { error: bErr } = await supabase.storage.createBucket(bucket, {
+        public: true, allowedMimeTypes: ['video/mp4', 'video/webm'], fileSizeLimit: '20MB',
+      })
+      if (bErr) return NextResponse.json({ error: `bucket: ${bErr.message}` }, { status: 500 })
+    }
+  }
   const path = `${project.user_id}/${projectId}/${filename}`
-  const { data, error } = await supabase.storage.from('project-assets').createSignedUploadUrl(path, { upsert: true })
+  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path, { upsert: true })
   if (error || !data) return NextResponse.json({ error: error?.message ?? 'sign failed' }, { status: 500 })
-  const { data: pub } = supabase.storage.from('project-assets').getPublicUrl(path)
+  const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path)
   return NextResponse.json({ signedUrl: data.signedUrl, publicUrl: pub.publicUrl })
 }
