@@ -148,7 +148,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
 
   const { data: post } = await supabase
     .from('blog_posts')
-    .select('id, title, slug, excerpt, featured_image, published_at, categories, tags, content_html, seo_title, seo_description, author')
+    .select('id, title, slug, excerpt, featured_image, published_at, updated_at, categories, tags, content_html, seo_title, seo_description, author')
     .eq('project_id', project.id)
     .eq('slug', postSlug)
     .eq('status', 'published')

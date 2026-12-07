@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
     // Fetch published blog posts + support articles to include in sitemap
     const { data: blogPosts } = await supabase
       .from('blog_posts')
-      .select('slug, published_at')
+      .select('slug, published_at, updated_at')
       .eq('project_id', project.id)
       .eq('status', 'published')
       .order('published_at', { ascending: false })

@@ -1,5 +1,6 @@
+import { lastModified } from './last-modified'
 type Page = { slug: string; name: string; html?: string; inMenu?: boolean; robots?: { noindex?: boolean; nofollow?: boolean }; og_title?: string; megaMenu?: string }
-type BlogPostRef = { slug: string; title?: string; published_at: string | null; seo_description?: string }
+type BlogPostRef = { slug: string; title?: string; published_at: string | null; updated_at?: string | null; seo_description?: string }
 type SupportArticleRef = { slug: string; title?: string; category?: string; published_at: string | null; seo_description?: string; excerpt?: string }
 
 function slugifyForUrl(text: string): string {
@@ -56,7 +57,8 @@ export function generateSitemap(
   </url>` : ''
 
   const postUrls = blogPosts.map(post => {
-    const lastmod = post.published_at ? `\n    <lastmod>${post.published_at.slice(0, 10)}</lastmod>` : ''
+    const mod = lastModified(post.published_at, post.updated_at)
+    const lastmod = mod ? `\n    <lastmod>${mod.slice(0, 10)}</lastmod>` : ''
     return `  <url>
     <loc>${baseUrl}/blog/${post.slug}</loc>${lastmod}
     <changefreq>monthly</changefreq>

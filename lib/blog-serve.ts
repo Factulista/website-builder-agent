@@ -1,3 +1,4 @@
+import { lastModified } from './last-modified'
 import { buildVideoJsonLd, YT_FACADE_SCRIPT } from './youtube'
 import { FRAME_GLOBAL_FIX } from './shared-frame'
 import { resolveNfdIcon } from './components/index'
@@ -512,6 +513,7 @@ export type Post = {
   excerpt: string
   featured_image: string | null
   published_at: string | null
+  updated_at?: string | null
   categories: string[]
   tags: string[]
   content_html: string
@@ -835,7 +837,12 @@ export function buildBlogPostPage(
   relatedPosts?: Post[]
 ): string {
   const backLabel = '← Blog'
-  const dateStr = escapeHtml(formatDate(post.published_at, lang))
+  // "Last updated" = updated_at when it is clearly later than publication (≥1 day):
+  // drives the visible "Actualizado" line, BlogPosting.dateModified and the sitemap lastmod.
+  const modifiedAt = lastModified(post.published_at, post.updated_at)
+  const showUpdated = !!(modifiedAt && post.published_at && modifiedAt !== post.published_at)
+  const dateStr = escapeHtml(formatDate(post.published_at, lang)) +
+    (showUpdated ? ` · ${lang === 'es' ? 'Actualizado el' : lang === 'it' ? 'Aggiornato il' : 'Updated'} ${escapeHtml(formatDate(modifiedAt, lang))}` : '')
   const tags = (post.categories ?? []).map(c => `<span class="blog-tag">${escapeHtml(c)}</span>`).join('')
   const authorLine = post.author ? `<span class="blog-post-author">${escapeHtml(post.author)}</span>` : ''
   // Featured image: eager load (above fold) + fetchpriority high for LCP
@@ -876,7 +883,7 @@ export function buildBlogPostPage(
     ...(post.featured_image ? { 'image': post.featured_image } : {}),
     ...(post.published_at ? {
       'datePublished': post.published_at,
-      'dateModified': post.published_at,
+      'dateModified': modifiedAt || post.published_at,
     } : {}),
     ...(post.author ? { 'author': { '@type': 'Person', 'name': post.author } } : {}),
     ...(post.categories?.length ? { 'keywords': post.categories.join(', ') } : {}),
