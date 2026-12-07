@@ -28,7 +28,7 @@ type LeadResumen = {
   base: number; ivaPct: number; iva: number; irpfPct: number; irpf: number; total: number; cobras: number
 }
 
-const LEAD_ORIGENES = ['calculadora-iva-irpf'] as const
+const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto'] as const
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -44,6 +44,23 @@ function parseLeadResumen(raw: unknown): LeadResumen | null {
     if (!Number.isFinite(n) || Math.abs(n) > 1e9) return null
     out[k] = Math.round(n * 100) / 100
   }
+  return out
+}
+
+// Resumen de la calculadora de sueldo neto: solo números; los textos del email los pone el servidor
+const SUELDO_KEYS = ['facturacion', 'gastos', 'cuotaMensual', 'cuotaAnual', 'irpf', 'netoAnual', 'netoMensual', 'tipoEfectivo'] as const
+type SueldoResumen = Record<typeof SUELDO_KEYS[number], number> & { tarifaPlana: boolean }
+
+function parseSueldoResumen(raw: unknown): SueldoResumen | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const out = {} as SueldoResumen
+  for (const k of SUELDO_KEYS) {
+    const n = typeof r[k] === 'number' ? (r[k] as number) : parseFloat(String(r[k]))
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) return null
+    out[k] = Math.round(n * 100) / 100
+  }
+  out.tarifaPlana = r.tarifaPlana === true
   return out
 }
 
@@ -64,6 +81,25 @@ function buildLeadEmail(nombre: string, r: LeadResumen | null): { subject: strin
   return {
     subject: 'Tu desglose de factura — Factulista',
     html: buildEmailHtml('Tu desglose de factura', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
+  }
+}
+
+function buildSueldoEmail(nombre: string, r: SueldoResumen | null): { subject: string; html: string } {
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes la estimación de tu sueldo neto como autónomo calculada en factulista.com.</p>`
+  const rows = r
+    ? row('Facturación anual (sin IVA)', eur(r.facturacion)) +
+      row('Gastos de la actividad', '− ' + eur(r.gastos)) +
+      row(r.tarifaPlana ? 'Cuota de autónomos (tarifa plana)' : 'Cuota de autónomos', `− ${eur(r.cuotaAnual)}<br><span style="color:#6b7280;font-size:0.8rem">${eur(r.cuotaMensual)} al mes</span>`) +
+      row('IRPF estimado', '− ' + eur(r.irpf)) +
+      row('Sueldo neto anual', `<strong>${eur(r.netoAnual)}</strong>`) +
+      row('Sueldo neto al mes', `<strong>${eur(r.netoMensual)}</strong>`)
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Es una estimación orientativa con la escala general de IRPF y las bases mínimas de cotización vigentes. Tu resultado real dependerá de tu comunidad autónoma y tu situación personal.<br><br>
+    ¿Quieres saber en todo momento cuánto llevas facturado y cuánto te toca reservar? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return {
+    subject: 'Tu sueldo neto como autónomo — Factulista',
+    html: buildEmailHtml('Tu sueldo neto como autónomo', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
   }
 }
 
@@ -286,7 +322,6 @@ export async function POST(req: NextRequest) {
     }
     const nombreLead = nombre.slice(0, 80)
     const marketing  = body.marketing === true
-    const resumen    = parseLeadResumen(body.resumen)
 
     const brevoOk = marketing ? await addLeadToBrevo(email, nombreLead, origen) : false
 
@@ -294,7 +329,9 @@ export async function POST(req: NextRequest) {
     const resendKey = process.env.RESEND_API_KEY
     if (resendKey) {
       try {
-        const mail = buildLeadEmail(nombreLead, resumen)
+        const mail = origen === 'calculadora-sueldo-neto'
+          ? buildSueldoEmail(nombreLead, parseSueldoResumen(body.resumen))
+          : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
         const r = await new Resend(resendKey).emails.send({ from: FROM_EMAIL, to: email, subject: mail.subject, html: mail.html })
         emailSent = !!r?.data?.id
         if (r?.error) console.warn('[forms/lead] Resend error:', r.error)
