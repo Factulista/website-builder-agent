@@ -26,6 +26,7 @@ import { patchSiteConfig } from '../../../lib/site-config-patch'
 import { readPages, writePages, loadEditorProject, savePagesDiff, baselineOf, pageFingerprint, type PagesBaseline } from '../../../lib/pages-store'
 import { createVersionDedup, loadKnownHtmlHashes, loadVersionPages } from '../../../lib/versions-store'
 import { BLOG_POST_CONTENT_CSS, buildBlogPostPage, type Post as BlogServePost } from '../../../lib/blog-serve'
+import { buildYouTubeEmbedHtml, youTubeThumb } from '../../../lib/youtube'
 import { syncSharedCssWithDesignSystem, mergeRootVars, type DesignSystem as LibDesignSystem } from '../../../lib/design-system'
 import { splitHtmlIntoBlocks } from '../../../lib/agents/block-splitter'
 import { compileSeo, formatSeoReport } from '../../../lib/seo-compiler'
@@ -129,7 +130,7 @@ type Message = { id: string; role: 'user' | 'assistant'; content: string; images
 // the hot-path save payload small. `pages` is loaded lazily — only on restore — so
 // the history list itself stays lightweight.
 type Version = { id: string; timestamp: string; summary: string; pages?: Page[] }
-type MediaMeta = { alt?: string; title?: string; caption?: string; description?: string }
+type MediaMeta = { alt?: string; title?: string; caption?: string; description?: string; kind?: 'youtube'; ytId?: string; uploadDate?: string; isShort?: boolean; addedAt?: string }
 type MediaItem = { path: string; name: string; size: number; createdAt: string; url: string }
 
 /** Converts a title to a URL-safe slug: lowercase, no accents, words joined by "-" */
@@ -2435,6 +2436,11 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null)
   const [relatedSearch, setRelatedSearch] = useState('')
   const [mediaMeta, setMediaMeta] = useState<Record<string, MediaMeta>>({})
+  const [mediaTab, setMediaTab] = useState<'images' | 'videos'>('images')
+  const [selectedVideoKey, setSelectedVideoKey] = useState<string | null>(null)
+  const [videoAddUrl, setVideoAddUrl] = useState('')
+  const [videoAdding, setVideoAdding] = useState(false)
+  const [mediaPickerTab, setMediaPickerTab] = useState<'images' | 'videos'>('images')
   const [faviconUrl, setFaviconUrl] = useState<string>('')
   const [ogPickerSlug, setOgPickerSlug] = useState<string | null>(null)
   const [creditsBalance, setCreditsBalance] = useState<number | null>(null)
@@ -4689,6 +4695,73 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
     mediaSaveTimer.current = setTimeout(() => {
       saveState(messages, latestPagesRef.current, versions, updated)
     }, 600)
+  }
+
+  // ── YouTube videos in the Media library ─────────────────────────────────────
+  // Stored in site_config.media under the key "yt:<id>" (same map as image meta),
+  // so they persist with saveState like images do.
+  const videoEntries = Object.entries(mediaMeta)
+    .filter(([k, v]) => k.startsWith('yt:') && v?.kind === 'youtube' && v.ytId)
+    .sort((a, b) => (b[1].addedAt || '').localeCompare(a[1].addedAt || ''))
+  const isVideoUsed = (ytId: string) => blogPosts.some(bp => (bp.content_html || '').includes(`data-yt-id="${ytId}"`))
+
+  const addYouTubeVideo = async (url: string) => {
+    if (!url.trim()) return
+    setVideoAdding(true)
+    try {
+      const res = await fetch(`/api/youtube-meta?url=${encodeURIComponent(url.trim())}`)
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok || !json.ytId) {
+        await alertDialog({ title: 'Video non aggiunto', message: json.error || 'Link YouTube non valido.', variant: 'danger' })
+        return
+      }
+      const key = `yt:${json.ytId}`
+      const prev = mediaMeta[key]
+      const entry: MediaMeta = {
+        ...prev,
+        kind: 'youtube', ytId: json.ytId,
+        title: prev?.title || json.title || '',
+        alt: prev?.alt || json.title || '',
+        description: prev?.description || json.description || '',
+        uploadDate: prev?.uploadDate || json.uploadDate || '',
+        isShort: prev?.isShort ?? !!json.isShort,
+        addedAt: prev?.addedAt || new Date().toISOString(),
+      }
+      const updated = { ...mediaMeta, [key]: entry }
+      setMediaMeta(updated)
+      setSelectedVideoKey(key)
+      setVideoAddUrl('')
+      await saveState(messages, latestPagesRef.current, versions, updated)
+    } finally {
+      setVideoAdding(false)
+    }
+  }
+
+  const deleteVideo = async (key: string) => {
+    const v = mediaMeta[key]
+    if (!v?.ytId) return
+    const used = isVideoUsed(v.ytId)
+    const ok = await confirmDialog({
+      title: 'Rimuovere video',
+      message: `"${v.title || v.ytId}" verrà rimosso dalla libreria Media (il video su YouTube non viene toccato).${used ? '\n\n⚠️ È ancora inserito in almeno un articolo del blog: lì resterà visibile finché non lo cancelli dall\'articolo.' : ''}`,
+      confirmLabel: 'Rimuovi',
+      variant: 'danger',
+    })
+    if (!ok) return
+    const updated = { ...mediaMeta }
+    delete updated[key]
+    setMediaMeta(updated)
+    if (selectedVideoKey === key) setSelectedVideoKey(null)
+    await saveState(messages, latestPagesRef.current, versions, updated)
+  }
+
+  const insertMediaVideo = (key: string) => {
+    const v = mediaMeta[key]
+    if (!v?.ytId) return
+    const html = buildYouTubeEmbedHtml({ ytId: v.ytId, title: v.title || v.alt, caption: v.caption, description: v.description, uploadDate: v.uploadDate, isShort: v.isShort })
+    const target = mediaPickerTarget === 'inline' ? editIframeRef.current : blogIframeRef.current
+    target?.contentWindow?.postMessage({ type: 'fact-format', cmd: 'insertHTML', val: html }, '*')
+    setMediaPickerTarget(null)
   }
 
   const deleteMedia = async (item: MediaItem) => {
@@ -8312,7 +8385,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/><line x1="15" y1="9" x2="15" y2="21"/></svg>
                             Tabella 3×2
                           </button>
-                          <button onClick={() => { setInlineInsertOpen(false); setMediaPickerTarget('inline') }}
+                          <button onClick={() => { setInlineInsertOpen(false); setMediaPickerTab('images'); setMediaPickerTarget('inline') }}
                             style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '8px 12px', border: 'none', background: 'transparent', cursor: 'pointer', color: C.text, fontSize: '0.82rem', textAlign: 'left', borderRadius: 6, fontFamily: 'inherit' }}
                             onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#f1f5f9'}
                             onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}
@@ -8571,11 +8644,31 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                 display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0, background: C.bg,
               }}>
                 <h2 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600, color: C.text }}>Media</h2>
-                <span style={{ fontSize: '0.78rem', color: C.textFaint }}>
-                  {mediaItems.length} {mediaItems.length === 1 ? 'file' : 'file'}
-                </span>
+                <div style={{ display: 'flex', gap: '4px', background: C.bgPanel, padding: '3px', borderRadius: '8px', border: `1px solid ${C.border}` }}>
+                  {([['images', `Immagini (${mediaItems.length})`], ['videos', `Video (${videoEntries.length})`]] as const).map(([k, label]) => (
+                    <button key={k} type="button" onClick={() => { setMediaTab(k); setSelectedMedia(null); setSelectedVideoKey(null) }}
+                      style={{ border: 'none', borderRadius: '6px', padding: '4px 12px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                        background: mediaTab === k ? C.white : 'transparent', color: mediaTab === k ? C.text : C.textFaint,
+                        boxShadow: mediaTab === k ? '0 1px 2px rgba(0,0,0,0.08)' : 'none' }}
+                    >{label}</button>
+                  ))}
+                </div>
                 <div style={{ flex: 1 }} />
-                <button
+                {mediaTab === 'videos' && (
+                  <form onSubmit={e => { e.preventDefault(); void addYouTubeVideo(videoAddUrl) }} style={{ display: 'flex', gap: '6px' }}>
+                    <input
+                      type="text"
+                      placeholder="Incolla link YouTube…"
+                      value={videoAddUrl}
+                      onChange={e => setVideoAddUrl(e.target.value)}
+                      style={{ border: `1px solid ${C.border}`, borderRadius: '7px', padding: '6px 10px', fontSize: '0.78rem', color: C.text, background: C.white, outline: 'none', width: '260px', fontFamily: 'inherit' }}
+                    />
+                    <button type="submit" disabled={videoAdding || !videoAddUrl.trim()}
+                      style={{ background: C.dark, color: 'white', border: 'none', padding: '6px 14px', fontSize: '0.78rem', fontWeight: 500, borderRadius: '7px', cursor: videoAdding ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: videoAddUrl.trim() ? 1 : 0.5 }}
+                    >{videoAdding ? 'Aggiungo...' : '+ Aggiungi video'}</button>
+                  </form>
+                )}
+                {mediaTab === 'images' && <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
@@ -8587,7 +8680,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                   }}
                 >
                   {uploading ? 'Carico...' : '+ Aggiungi'}
-                </button>
+                </button>}
                 <input
                   type="text"
                   placeholder="Cerca..."
@@ -8639,7 +8732,37 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                     pointerEvents: 'none', zIndex: 2,
                   }}>↓ Rilascia le immagini qui</div>
                 )}
-                {mediaLoading ? (
+                {mediaTab === 'videos' ? (
+                  videoEntries.length === 0 ? (
+                    <div style={{ textAlign: 'center', marginTop: '60px', color: C.textFaint }}>
+                      <div style={{ fontSize: '2rem', opacity: 0.3, marginBottom: '10px' }}>▶</div>
+                      <p style={{ fontSize: '0.88rem' }}>Nessun video in libreria</p>
+                      <p style={{ fontSize: '0.78rem', marginTop: '4px' }}>Incolla un link YouTube in alto e premi &quot;Aggiungi video&quot;</p>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '14px' }}>
+                      {videoEntries
+                        .filter(([, v]) => !mediaSearch || (v.title || '').toLowerCase().includes(mediaSearch.toLowerCase()))
+                        .map(([key, v]) => {
+                          const selected = selectedVideoKey === key
+                          const used = isVideoUsed(v.ytId!)
+                          return (
+                            <button key={key} type="button" onClick={() => setSelectedVideoKey(key)}
+                              style={{ background: C.white, border: `2px solid ${selected ? C.blue : C.border}`, borderRadius: '10px', padding: 0, cursor: 'pointer', overflow: 'hidden', textAlign: 'left' as const, fontFamily: 'inherit' }}>
+                              <div style={{ position: 'relative', aspectRatio: '16 / 9', background: '#000' }}>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={youTubeThumb(v.ytId!)} alt={v.title || ''} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                                <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', background: 'rgba(220,0,0,.9)', color: 'white', borderRadius: '10px', padding: '4px 12px', fontSize: '0.8rem' }}>▶</span>
+                                <div style={{ position: 'absolute', top: '4px', right: '4px', background: used ? '#16a34a' : 'rgba(17,17,17,0.62)', color: 'white', fontSize: '0.58rem', fontWeight: 700, padding: '1px 6px', borderRadius: '10px' }}>{used ? '✓ Usato' : 'Non usato'}</div>
+                                {v.isShort && <div style={{ position: 'absolute', bottom: '4px', left: '4px', background: 'rgba(17,17,17,0.7)', color: 'white', fontSize: '0.58rem', fontWeight: 700, padding: '1px 6px', borderRadius: '4px' }}>Short</div>}
+                              </div>
+                              <div style={{ padding: '7px 9px', fontSize: '0.76rem', color: C.text, lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden' }}>{v.title || v.ytId}</div>
+                            </button>
+                          )
+                        })}
+                    </div>
+                  )
+                ) : mediaLoading ? (
                   <p style={{ color: C.textFaint, fontSize: '0.85rem', textAlign: 'center', marginTop: '40px' }}>Caricamento...</p>
                 ) : mediaItems.length === 0 ? (
                   <div style={{ textAlign: 'center', marginTop: '60px', color: C.textFaint }}>
@@ -8706,7 +8829,63 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
               </div>
             </div>
             {/* Side panel — details */}
-            {selectedMedia && (
+            {mediaTab === 'videos' && selectedVideoKey && mediaMeta[selectedVideoKey]?.ytId && (() => {
+              const key = selectedVideoKey
+              const v = mediaMeta[key]
+              const watchUrl = `https://www.youtube.com/watch?v=${v.ytId}`
+              const fieldStyle = { width: '100%', border: `1px solid ${C.border}`, borderRadius: '7px', padding: '7px 9px', fontSize: '0.8rem', color: C.text, background: C.white, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' as const }
+              const labelStyle = { display: 'block', fontSize: '0.67rem', fontWeight: 600, color: C.textFaint, textTransform: 'uppercase' as const, letterSpacing: '0.06em', marginBottom: '4px' }
+              return (
+                <div style={{ width: '340px', flexShrink: 0, borderLeft: `1px solid ${C.border}`, background: C.bg, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                  <div style={{ padding: '12px 16px', borderBottom: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 600, color: C.text }}>Dettagli video</span>
+                    <button onClick={() => setSelectedVideoKey(null)} style={{ background: 'transparent', border: 'none', fontSize: '1.1rem', cursor: 'pointer', color: C.textFaint, padding: '0 4px' }}>×</button>
+                  </div>
+                  <div style={{ flex: 1, overflowY: 'auto', padding: '14px 16px' }}>
+                    <a href={watchUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'block', borderRadius: '10px', overflow: 'hidden', border: `1px solid ${C.border}`, marginBottom: '14px', aspectRatio: '16 / 9', background: '#000' }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={youTubeThumb(v.ytId!)} alt={v.title || ''} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    </a>
+                    <div style={{ fontSize: '0.76rem', color: C.textMuted, lineHeight: '1.7', marginBottom: '14px' }}>
+                      <div><strong style={{ color: C.text }}>ID YouTube:</strong> {v.ytId}{v.isShort ? ' (Short)' : ''}</div>
+                      <div><strong style={{ color: C.text }}>Pubblicato su YouTube:</strong> {v.uploadDate ? new Date(v.uploadDate).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : '— (aggiungilo sotto per i dati strutturati)'}</div>
+                      <div style={{ marginTop: '4px' }}><strong style={{ color: C.text }}>Stato:</strong>{' '}
+                        {isVideoUsed(v.ytId!) ? <span style={{ color: '#16a34a', fontWeight: 700 }}>✓ Inserito in un articolo</span> : <span style={{ color: C.textFaint, fontWeight: 700 }}>Non usato</span>}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '0.67rem', fontWeight: 700, color: C.textFaint, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>Metadati video</div>
+                    <div style={{ marginBottom: '10px' }}>
+                      <label style={labelStyle}>Titolo</label>
+                      <input type="text" value={v.title || ''} onChange={e => updateMediaMeta(key, 'title', e.target.value)} style={fieldStyle} />
+                    </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      <label style={labelStyle}>Didascalia</label>
+                      <textarea rows={2} value={v.caption || ''} onChange={e => updateMediaMeta(key, 'caption', e.target.value)} style={{ ...fieldStyle, resize: 'vertical' as const }} />
+                    </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      <label style={labelStyle}>Descrizione (dati strutturati)</label>
+                      <textarea rows={3} value={v.description || ''} onChange={e => updateMediaMeta(key, 'description', e.target.value)} style={{ ...fieldStyle, resize: 'vertical' as const }} />
+                    </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      <label style={labelStyle}>Data pubblicazione su YouTube</label>
+                      <input type="date" value={(v.uploadDate || '').slice(0, 10)} onChange={e => updateMediaMeta(key, 'uploadDate', e.target.value)} style={fieldStyle} />
+                    </div>
+                    <p style={{ fontSize: '0.72rem', color: C.textFaint, lineHeight: 1.5, margin: '4px 0 12px' }}>
+                      Titolo, descrizione e data finiscono nei dati strutturati VideoObject dell&apos;articolo. Le modifiche valgono per i <strong>nuovi</strong> inserimenti: in un articolo dove il video c&apos;è già, la didascalia si modifica direttamente nel testo.
+                    </p>
+                    <label style={labelStyle}>Link YouTube</label>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <input type="text" readOnly value={watchUrl} style={{ ...fieldStyle, fontSize: '0.75rem', color: C.textMuted, fontFamily: 'monospace', flex: 1 }} />
+                      <button onClick={() => copyMediaUrl(watchUrl)} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: '7px', padding: '7px 12px', fontSize: '0.76rem', cursor: 'pointer', color: C.text, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>{mediaUrlCopied ? '✓' : 'Copia'}</button>
+                    </div>
+                    <button onClick={() => void deleteVideo(key)}
+                      style={{ marginTop: '20px', width: '100%', background: 'transparent', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '7px', padding: '8px', fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'inherit' }}
+                    >Rimuovi dalla libreria</button>
+                  </div>
+                </div>
+              )
+            })()}
+            {mediaTab === 'images' && selectedMedia && (
               <div style={{
                 width: '340px', flexShrink: 0, borderLeft: `1px solid ${C.border}`,
                 background: C.bg, display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -10311,13 +10490,22 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                                   )
                                 })()}
                                 {/* Image */}
-                                <button onClick={() => { setBlogInsertOpen(false); setMediaPickerTarget('blog') }}
+                                <button onClick={() => { setBlogInsertOpen(false); setMediaPickerTab('images'); setMediaPickerTarget('blog') }}
                                   style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '8px 12px', border: 'none', background: 'transparent', cursor: 'pointer', color: C.text, fontSize: '0.82rem', textAlign: 'left', borderRadius: 6, fontFamily: 'inherit' }}
                                   onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#f1f5f9'}
                                   onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}
                                 >
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                                   Immagine
+                                </button>
+                                {/* YouTube video (click-to-play, from Media → Video) */}
+                                <button onClick={() => { setBlogInsertOpen(false); setMediaPickerTab('videos'); setMediaPickerTarget('blog') }}
+                                  style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '8px 12px', border: 'none', background: 'transparent', cursor: 'pointer', color: C.text, fontSize: '0.82rem', textAlign: 'left', borderRadius: 6, fontFamily: 'inherit' }}
+                                  onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#f1f5f9'}
+                                  onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}
+                                >
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+                                  Video YouTube
                                 </button>
                                 <div style={{ height: 1, background: C.border, margin: '3px 0' }} />
                                 {/* Divider */}
@@ -11973,9 +12161,44 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           >
             {/* Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: `1px solid ${C.border}` }}>
-              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: C.text }}>Seleziona immagine</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <span style={{ fontWeight: 700, fontSize: '0.95rem', color: C.text }}>Inserisci media</span>
+                {mediaPickerTarget === 'blog' && <div style={{ display: 'flex', gap: '4px', background: C.bgPanel, padding: '3px', borderRadius: '8px', border: `1px solid ${C.border}` }}>
+                  {([['images', 'Immagini'], ['videos', `Video (${videoEntries.length})`]] as const).map(([k, label]) => (
+                    <button key={k} type="button" onClick={() => setMediaPickerTab(k)}
+                      style={{ border: 'none', borderRadius: '6px', padding: '4px 10px', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', background: mediaPickerTab === k ? C.white : 'transparent', color: mediaPickerTab === k ? C.text : C.textFaint }}
+                    >{label}</button>
+                  ))}
+                </div>}
+              </div>
               <button onClick={() => setMediaPickerTarget(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.2rem', color: C.textMuted, lineHeight: 1 }}>✕</button>
             </div>
+            {mediaPickerTab === 'videos' ? (
+              <div style={{ flex: 1, overflowY: 'auto', padding: '12px 20px 16px' }}>
+                <form onSubmit={e => { e.preventDefault(); void addYouTubeVideo(videoAddUrl) }} style={{ display: 'flex', gap: '6px', marginBottom: '14px' }}>
+                  <input type="text" placeholder="Incolla link YouTube per aggiungerlo alla libreria…" value={videoAddUrl} onChange={e => setVideoAddUrl(e.target.value)}
+                    style={{ flex: 1, border: `1px solid ${C.border}`, borderRadius: '8px', padding: '8px 10px', fontSize: '0.82rem', outline: 'none', fontFamily: 'inherit' }} />
+                  <button type="submit" disabled={videoAdding || !videoAddUrl.trim()} style={{ background: C.blue, color: '#fff', border: 'none', borderRadius: 8, padding: '8px 14px', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: videoAddUrl.trim() ? 1 : 0.5 }}>{videoAdding ? '…' : 'Aggiungi'}</button>
+                </form>
+                {videoEntries.length === 0 ? (
+                  <p style={{ color: C.textFaint, fontSize: '0.85rem', textAlign: 'center', marginTop: '24px' }}>Nessun video in libreria. Incolla un link YouTube qui sopra.</p>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '10px' }}>
+                    {videoEntries.map(([key, v]) => (
+                      <button key={key} type="button" onClick={() => insertMediaVideo(key)} title={v.title || ''}
+                        style={{ padding: 0, border: `1px solid ${C.border}`, borderRadius: 8, overflow: 'hidden', background: '#fff', cursor: 'pointer', textAlign: 'left' as const, fontFamily: 'inherit' }}>
+                        <div style={{ position: 'relative', aspectRatio: '16 / 9', background: '#000' }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={youTubeThumb(v.ytId!)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                          <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', background: 'rgba(220,0,0,.9)', color: 'white', borderRadius: '8px', padding: '2px 10px', fontSize: '0.75rem' }}>▶</span>
+                        </div>
+                        <div style={{ padding: '5px 7px', fontSize: '0.72rem', color: C.text, whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.title || v.ytId}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (<>
             {/* Upload button */}
             <div style={{ padding: '12px 20px', borderBottom: `1px solid ${C.border}` }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '8px 16px', background: C.blue, color: '#fff', borderRadius: 8, cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600, fontFamily: 'inherit' }}>
@@ -12008,6 +12231,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                 </div>
               )}
             </div>
+            </>)}
           </div>
         </div>
       )}

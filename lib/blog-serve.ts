@@ -1,3 +1,4 @@
+import { buildVideoJsonLd, YT_FACADE_SCRIPT } from './youtube'
 import { FRAME_GLOBAL_FIX } from './shared-frame'
 import { resolveNfdIcon } from './components/index'
 import { buildMegaLayout, rebuildRecursosPanel, MEGA_LAYOUT_CSS, ensureAsesoriasNav, megaGroupLabel } from './mega-funcionalidades'
@@ -892,6 +893,7 @@ export function buildBlogPostPage(
     .replace(/<\/h1>/gi, '</h2>'), post.title)
 
   const { contentWithIds, tocItems } = buildTocFromContent(contentSanitized)
+  const hasYouTube = /\bdata-yt-id="/.test(contentWithIds)
 
   // Build TOC HTML
   const tocInner = tocItems.length > 0
@@ -999,6 +1001,7 @@ ${tocItems.map(item => `  <li><a href="#${escapeHtml(item.id)}">${escapeHtml(ite
   ${post.published_at ? `<meta property="article:published_time" content="${escapeHtml(post.published_at)}">` : ''}
   <script type="application/ld+json">${JSON.stringify(schemaOrg)}</script>
   <script type="application/ld+json">${JSON.stringify(breadcrumbSchema)}</script>
+  ${hasYouTube ? buildVideoJsonLd(contentWithIds, canonicalUrl) : ''}
   ${injectPoints?.head ?? ''}
   ${siteStyle}
   <style>${BLOG_POST_CONTENT_CSS}</style>
@@ -1034,6 +1037,7 @@ ${tocItems.map(item => `  <li><a href="#${escapeHtml(item.id)}">${escapeHtml(ite
   ${relatedHtml}
   ${siteFooter}
   ${tocScript}
+  ${hasYouTube ? YT_FACADE_SCRIPT : ''}
   ${injectPoints?.body_end ?? ''}
 </body>
 </html>`
