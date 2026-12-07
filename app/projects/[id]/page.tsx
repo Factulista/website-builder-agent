@@ -2178,6 +2178,9 @@ function ToolbarBtn({
   )
 }
 
+// Chat AI temporarily hidden (not working right now). Set to false to bring it back.
+const CHAT_DISABLED = true
+
 export default function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { language } = useLanguage()
   const { id } = use(params)
@@ -2458,7 +2461,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [editSaving, setEditSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const [editOutdated, setEditOutdated] = useState(false)
   const [showStructurePanel, setShowStructurePanel] = useState(false)
-  const [chatHidden, setChatHidden] = useState(false)
+  const [chatHidden, setChatHidden] = useState(CHAT_DISABLED)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const [pendingRequest, setPendingRequest] = useState<string | null>(null)
   const previewIframeRef = useRef<HTMLIFrameElement>(null)
@@ -6558,6 +6561,12 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
       {/* ── Preview panel ── */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: C.bgPanel, overflow: 'hidden', minWidth: 0 }}>
+        {chatHidden && saveError && (
+          <div style={{ background: '#fef2f2', borderBottom: '1px solid #fecaca', padding: '8px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexShrink: 0 }}>
+            <span style={{ fontSize: '0.8rem', color: '#b91c1c', fontWeight: 500 }}>{saveError}</span>
+            <button onClick={() => setSaveError(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#b91c1c', fontSize: '1rem', lineHeight: 1, padding: '0 4px' }}>×</button>
+          </div>
+        )}
 
         {/* Toolbar */}
         <div style={{
@@ -6567,7 +6576,18 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
         }}>
           {/* Left tools */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-            {chatHidden && (
+            {CHAT_DISABLED && (
+              <>
+                <Link href="/projects" style={{ textDecoration: 'none', color: C.textFaint, fontSize: '1rem', display: 'flex', alignItems: 'center', padding: '0 6px' }} title={t('project.allProjects' as const, language as any)}>←</Link>
+                <ToolbarBtn
+                  label="◷"
+                  title={t('project.versionHistory' as const, language as any)}
+                  active={showVersionHistory}
+                  onClick={() => setShowVersionHistory(v => !v)}
+                />
+              </>
+            )}
+            {chatHidden && !CHAT_DISABLED && (
               <ToolbarBtn
                 label={
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
