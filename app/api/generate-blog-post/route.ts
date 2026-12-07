@@ -60,6 +60,7 @@ export async function POST(req: NextRequest) {
     context,
     designSystem,
     sourceUrls = [],
+    sourceFiles = [],
   } = body as {
     topic: string
     keywords?: string[]
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
     h4Count?: number
     flags?: Record<string, boolean>
     sourceUrls?: string[]
+    sourceFiles?: Array<{ name?: string; text?: string }>
     projectId?: string
     context?: {
       businessName?: string
@@ -183,7 +185,19 @@ REGOLA ASSOLUTA — HTML SEMANTICO PURO:
 ${businessCtx}${toneSection}`
 
   // Fetch reference sources (links the user provided) — capped to keep tokens in check
-  const sourcesBlock = await buildSourcesBlock(Array.isArray(sourceUrls) ? sourceUrls : [])
+  const urlSourcesBlock = await buildSourcesBlock(Array.isArray(sourceUrls) ? sourceUrls : [])
+  // Markdown files uploaded by the user (read client-side, sent as text). Max 3 files, 20k chars each.
+  const fileSourcesBlock = (Array.isArray(sourceFiles) ? sourceFiles : [])
+    .filter(f => f && typeof f.text === 'string' && f.text.trim())
+    .slice(0, 3)
+    .map((f, i) => {
+      const name = String(f.name || `file-${i + 1}.md`).replace(/[\r\n]/g, ' ').slice(0, 120)
+      const text = f.text!.trim()
+      const capped = text.length > 20000 ? text.slice(0, 20000) + '\n[…troncato]' : text
+      return `--- FILE ${i + 1} (${name}) ---\n${capped}`
+    })
+    .join('\n\n')
+  const sourcesBlock = [urlSourcesBlock, fileSourcesBlock].filter(Boolean).join('\n\n')
 
   const userMessage = `Scrivi un articolo di blog su: "${topic}"${sourcesBlock ? `
 

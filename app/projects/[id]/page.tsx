@@ -2335,6 +2335,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [blogGenKwInput, setBlogGenKwInput] = useState('')
   // Reference source links for the blog generator (newline/comma separated URLs)
   const [blogGenSources, setBlogGenSources] = useState('')
+  const [blogGenMdFiles, setBlogGenMdFiles] = useState<Array<{ name: string; text: string }>>([])
   const [blogGenWordCount, setBlogGenWordCount] = useState(1200)
   const [blogGenParaCount, setBlogGenParaCount] = useState(4)
   const [blogGenH3Count, setBlogGenH3Count] = useState(2)
@@ -9041,7 +9042,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                 const res = await fetch('/api/generate-blog-post', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                  body: JSON.stringify({ topic: blogGenTopic, keywords, wordCount: blogGenWordCount, paragraphCount: blogGenParaCount, h3Count: blogGenH3Count, h4Count: blogGenH4Count, flags: blogGenFlags, projectId: id, context: projectContext, designSystem, sourceUrls: blogGenSources.split(/[\n,]+/).map(s => s.trim()).filter(Boolean) }),
+                  body: JSON.stringify({ topic: blogGenTopic, keywords, wordCount: blogGenWordCount, paragraphCount: blogGenParaCount, h3Count: blogGenH3Count, h4Count: blogGenH4Count, flags: blogGenFlags, projectId: id, context: projectContext, designSystem, sourceUrls: blogGenSources.split(/[\n,]+/).map(s => s.trim()).filter(Boolean), sourceFiles: blogGenMdFiles }),
                 })
 
                 if (!res.ok) {
@@ -9264,7 +9265,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                           disabled={blogGenerating || !blogGenTopic.trim()}
                           style={{ background: blogGenTopic.trim() && !blogGenerating ? C.blue : '#93c5fd', color: 'white', border: 'none', padding: '7px 18px', borderRadius: '7px', fontWeight: 600, fontSize: '0.8rem', cursor: blogGenTopic.trim() && !blogGenerating ? 'pointer' : 'not-allowed', fontFamily: 'inherit', flexShrink: 0, whiteSpace: 'nowrap' as const, marginTop: '1px' }}
                         >{blogGenerating ? '⏳ Generazione...' : '✦ Genera'}</button>
-                        <button onClick={() => { setShowBlogGenPrompt(false); setBlogGenTopic(''); setBlogGenKeywords(''); setBlogGenKwChips([]); setBlogGenKwInput(''); setBlogGenSources('') }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.textFaint, fontSize: '1.1rem', flexShrink: 0, lineHeight: 1, marginTop: '6px' }}>✕</button>
+                        <button onClick={() => { setShowBlogGenPrompt(false); setBlogGenTopic(''); setBlogGenKeywords(''); setBlogGenKwChips([]); setBlogGenKwInput(''); setBlogGenSources(''); setBlogGenMdFiles([]) }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.textFaint, fontSize: '1.1rem', flexShrink: 0, lineHeight: 1, marginTop: '6px' }}>✕</button>
                       </div>
                       {/* Row 2b: reference source links */}
                       <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
@@ -9276,7 +9277,48 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                           rows={2}
                           style={{ flex: 1, border: `1px solid ${C.border}`, borderRadius: '7px', padding: '7px 12px', fontSize: '0.82rem', fontFamily: 'inherit', outline: 'none', background: C.white, resize: 'vertical' as const, boxSizing: 'border-box' as const }}
                         />
+                        <label
+                          title="Carica uno o più file Markdown (.md) da usare come fonte. Max 3 file, 200 KB ciascuno."
+                          style={{ flexShrink: 0, border: `1px solid ${C.border}`, borderRadius: '7px', padding: '7px 12px', fontSize: '0.8rem', fontWeight: 600, color: C.blue, background: C.white, cursor: blogGenMdFiles.length >= 3 ? 'not-allowed' : 'pointer', opacity: blogGenMdFiles.length >= 3 ? 0.5 : 1, whiteSpace: 'nowrap' as const }}
+                        >
+                          📄 Carica .md
+                          <input
+                            type="file"
+                            accept=".md,.markdown,text/markdown,text/plain"
+                            multiple
+                            disabled={blogGenMdFiles.length >= 3}
+                            style={{ display: 'none' }}
+                            onChange={async e => {
+                              const input = e.currentTarget
+                              const files = Array.from(input.files || [])
+                              input.value = ''
+                              const added: Array<{ name: string; text: string }> = []
+                              const skipped: string[] = []
+                              for (const f of files) {
+                                if (!/\.(md|markdown|txt)$/i.test(f.name)) { skipped.push(`${f.name} (non è un file .md)`); continue }
+                                if (f.size > 200 * 1024) { skipped.push(`${f.name} (oltre 200 KB)`); continue }
+                                const text = (await f.text()).trim()
+                                if (!text) { skipped.push(`${f.name} (vuoto)`); continue }
+                                added.push({ name: f.name, text })
+                              }
+                              const room = 3 - blogGenMdFiles.length
+                              if (added.length > room) skipped.push(...added.slice(room).map(f => `${f.name} (massimo 3 file)`))
+                              setBlogGenMdFiles(prev => [...prev.filter(p => !added.some(a => a.name === p.name)), ...added].slice(0, 3))
+                              if (skipped.length) void alertDialog({ title: 'Alcuni file non sono stati caricati', message: skipped.join('\n'), variant: 'danger' })
+                            }}
+                          />
+                        </label>
                       </div>
+                      {blogGenMdFiles.length > 0 && (
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginLeft: '100px', marginTop: '-4px' }}>
+                          {blogGenMdFiles.map(f => (
+                            <span key={f.name} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#eff6ff', border: '1px solid #bfdbfe', color: C.blue, borderRadius: '999px', padding: '3px 10px', fontSize: '0.76rem' }}>
+                              📄 {f.name} <span style={{ color: C.textFaint }}>· {Math.max(1, Math.round(f.text.length / 1000))}k caratteri</span>
+                              <button onClick={() => setBlogGenMdFiles(prev => prev.filter(p => p.name !== f.name))} title="Rimuovi" style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.textFaint, fontSize: '0.9rem', lineHeight: 1, padding: 0 }}>✕</button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       {/* Row 3: word count + paragraph count */}
                       <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                         <span style={{ fontSize: '0.82rem', fontWeight: 600, color: C.blue, flexShrink: 0, width: '90px' }}>⚙️ Parametri</span>
