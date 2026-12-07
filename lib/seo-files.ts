@@ -13,9 +13,25 @@ function extractMetaDescription(html: string): string | undefined {
   return m?.[1]?.trim() || undefined
 }
 
+function cleanText(raw: string): string {
+  return raw
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ').trim()
+}
+
 function extractH1(html: string): string | undefined {
   const m = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)
-  return m?.[1]?.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim() || undefined
+  return m?.[1] ? cleanText(m[1]) || undefined : undefined
+}
+
+/** The page's <title> without the " | Brand" part — descriptive, what search engines show. */
+function extractTitle(html: string): string | undefined {
+  const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
+  // "Brand | Topic" or "Topic | Brand" → keep the longest segment (the topic)
+  const t = m?.[1] ? cleanText(m[1]).split(/\s+[|·–]\s+/).sort((a, b) => b.length - a.length)[0].trim() : ''
+  return t.length >= 10 ? t : undefined
 }
 
 function extractFirstParagraph(html: string): string | undefined {
@@ -138,7 +154,8 @@ export function generateLlmsTxt(
     const html = p.html ?? ''
     const description = extractMetaDescription(html)
     const h1 = extractH1(html)
-    return { ...p, description, h1 }
+    const title = extractTitle(html)
+    return { ...p, description, h1, title }
   })
 
   const home = richPages.find(p => p.slug === 'home')
@@ -189,9 +206,9 @@ export function generateLlmsTxt(
 
   const pageLine = (p: (typeof richPages)[number]) => {
     const url = p.slug === 'home' ? `${baseUrl}/` : `${baseUrl}/${p.slug}`
-    // Prefer the H1 (what the page actually says) over og_title, which can be
-    // stale or truncated; cap length so one long heading doesn't bloat the line.
-    const label = (p.h1 || p.og_title || p.name).slice(0, 90)
+    // Prefer the <title> (descriptive: "Software de Facturación para Autónomos") over the
+    // H1, which is often a marketing slogan; og_title last (can be stale). Cap length.
+    const label = (p.title || p.h1 || p.og_title || p.name).slice(0, 90)
     const desc = p.description ? `: ${p.description.slice(0, 160)}` : ''
     return `- [${label}](${url})${desc}`
   }
