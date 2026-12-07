@@ -576,6 +576,28 @@ export function formatDate(iso: string | null, lang = 'it'): string {
   } catch { return '' }
 }
 
+/**
+ * Repairs headings broken by Word/rich-text paste before the TOC is built:
+ * - drops Word-only <o:p> tags
+ * - an <h2>/<h3> wrapping block content (<p>, lists, divs…) is body text, not a
+ *   heading → unwrapped into a <div> (it used to flood the TOC with paragraphs)
+ * - empty <h2>/<h3> are removed
+ * - an <h2> repeating the post title is removed (the page header is the H1)
+ */
+function normalizeHeadings(html: string, title: string): string {
+  const plain = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase()
+  const titleKey = plain(title || '')
+  let out = html.replace(/<\/?o:p>/gi, '')
+  out = out.replace(/<(h[23])\b[^>]*>([\s\S]*?)<\/\1>/gi, (m, tag: string, inner: string) => {
+    if (/<(p|ul|ol|li|div|table|blockquote|section|figure|img|h[1-6])\b/i.test(inner)) return `<div>${inner}</div>`
+    const text = plain(inner)
+    if (!text) return ''
+    if (tag.toLowerCase() === 'h2' && titleKey && text === titleKey) return ''
+    return m
+  })
+  return out
+}
+
 /** Extracts H2 headings, injects unique IDs, returns enriched content + TOC items */
 function buildTocFromContent(contentHtml: string): {
   contentWithIds: string
@@ -864,10 +886,10 @@ export function buildBlogPostPage(
   // Strip H1 tags from content (page header already provides the H1).
   // Any <h1> inside content_html is a duplicate — downgrade to <h2>.
   // Also unwrap <h1> tags that illegally wrap block elements.
-  const contentSanitized = post.content_html
+  const contentSanitized = normalizeHeadings(post.content_html
     // Downgrade all <h1> → <h2> (preserve any id/class attrs)
     .replace(/<h1(\s[^>]*)?>/gi, (_, attrs) => `<h2${attrs ?? ''}>`)
-    .replace(/<\/h1>/gi, '</h2>')
+    .replace(/<\/h1>/gi, '</h2>'), post.title)
 
   const { contentWithIds, tocItems } = buildTocFromContent(contentSanitized)
 
