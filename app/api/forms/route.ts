@@ -28,7 +28,7 @@ type LeadResumen = {
   base: number; ivaPct: number; iva: number; irpfPct: number; irpf: number; total: number; cobras: number
 }
 
-const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto'] as const
+const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos'] as const
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -64,7 +64,30 @@ function parseSueldoResumen(raw: unknown): SueldoResumen | null {
   return out
 }
 
-const eur = (n: number) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })
+// Formato español con punto de miles SIEMPRE (toLocaleString omite el punto en cifras de 4 dígitos)
+const eur = (n: number) => {
+  const [ent, dec] = Math.abs(n).toFixed(2).split('.')
+  return (n < 0 ? '-' : '') + ent.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + dec + '\u00a0€'
+}
+
+// Resumen de la calculadora de cuota de autónomos: solo números
+const CUOTA_KEYS = ['facturacion', 'gastos', 'rendimientoMensual', 'tramo', 'baseElegida', 'cuotaMensual', 'cuotaAnual'] as const
+type CuotaResumen = Record<typeof CUOTA_KEYS[number], number> & { tarifaPlana: boolean }
+
+function parseCuotaResumen(raw: unknown): CuotaResumen | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const out = {} as CuotaResumen
+  for (const k of CUOTA_KEYS) {
+    const n = typeof r[k] === 'number' ? (r[k] as number) : parseFloat(String(r[k]))
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) return null
+    out[k] = Math.round(n * 100) / 100
+  }
+  if (out.tramo < 1 || out.tramo > 15) return null
+  out.tramo = Math.round(out.tramo)
+  out.tarifaPlana = r.tarifaPlana === true
+  return out
+}
 
 function buildLeadEmail(nombre: string, r: LeadResumen | null): { subject: string; html: string } {
   const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
@@ -100,6 +123,28 @@ function buildSueldoEmail(nombre: string, r: SueldoResumen | null): { subject: s
   return {
     subject: 'Tu sueldo neto como autónomo — Factulista',
     html: buildEmailHtml('Tu sueldo neto como autónomo', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
+  }
+}
+
+function buildCuotaEmail(nombre: string, r: CuotaResumen | null): { subject: string; html: string } {
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes el cálculo de tu cuota de autónomos hecho en factulista.com.</p>`
+  const rows = r
+    ? row('Facturación anual (sin IVA)', eur(r.facturacion)) +
+      row('Gastos de la actividad', '− ' + eur(r.gastos)) +
+      row('Rendimiento neto computable', eur(r.rendimientoMensual) + ' al mes') +
+      (r.tarifaPlana
+        ? row('Cuota (tarifa plana)', `<strong>${eur(r.cuotaMensual)} al mes</strong>`)
+        : row('Tramo de cotización', `${r.tramo} de 15`) +
+          row('Base de cotización', eur(r.baseElegida) + ' al mes') +
+          row('Cuota mensual', `<strong>${eur(r.cuotaMensual)}</strong>`)) +
+      row('Cuota anual', `<strong>${eur(r.cuotaAnual)}</strong>`)
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Cálculo con las tablas de cotización de 2026. Si tus ingresos reales cambian, puedes ajustar tu tramo en Importass; al cerrar el año la Seguridad Social regulariza la diferencia.<br><br>
+    ¿Quieres ver en todo momento tus rendimientos para elegir bien tu tramo? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return {
+    subject: 'Tu cuota de autónomos — Factulista',
+    html: buildEmailHtml('Tu cuota de autónomos', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
   }
 }
 
@@ -331,7 +376,9 @@ export async function POST(req: NextRequest) {
       try {
         const mail = origen === 'calculadora-sueldo-neto'
           ? buildSueldoEmail(nombreLead, parseSueldoResumen(body.resumen))
-          : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
+          : origen === 'calculadora-cuota-autonomos'
+            ? buildCuotaEmail(nombreLead, parseCuotaResumen(body.resumen))
+            : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
         const r = await new Resend(resendKey).emails.send({ from: FROM_EMAIL, to: email, subject: mail.subject, html: mail.html })
         emailSent = !!r?.data?.id
         if (r?.error) console.warn('[forms/lead] Resend error:', r.error)
