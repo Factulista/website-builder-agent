@@ -20,6 +20,7 @@ export type SoftwareInfo = {
   description?: string
   offers?: SoftwareOffer[]        // pricing tiers
   aggregateRating?: { ratingValue: string | number; ratingCount: string | number }
+  sameAs?: string[]              // official profiles (social, review sites) → Organization.sameAs
 }
 
 export type SeoMetaContext = {
@@ -160,6 +161,8 @@ export function applySeoMeta(html: string, ctx: SeoMetaContext): string {
     const orgName = siteName.replace(/"/g, '&quot;')
     const orgDesc = (result.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i)?.[1] ?? '').replace(/"/g, '&quot;')
     const orgLogo = faviconUrl ?? ''
+    // Official profiles: lets Google/LLMs tie the brand to its social + review pages
+    const orgSameAs = (software?.sameAs ?? []).filter(u => /^https:\/\/[^\s"<>]+$/.test(u))
     const orgSchema = `<script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -168,6 +171,7 @@ export function applySeoMeta(html: string, ctx: SeoMetaContext): string {
   "url": "${siteUrl}",
   ${orgLogo ? `"logo": "${orgLogo}",` : ''}
   ${orgDesc ? `"description": "${orgDesc}",` : ''}
+  ${orgSameAs.length ? `"sameAs": ${JSON.stringify(orgSameAs)},` : ''}
   "contactPoint": {
     "@type": "ContactPoint",
     "contactType": "Customer Support",
