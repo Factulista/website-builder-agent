@@ -21,6 +21,86 @@ type FormPayload =
   | { tipo: 'sugerencia-modulo'; nombre: string; email: string; modulo: string; descripcion: string }
   | { tipo: 'contacto';          nombre: string; email: string; empresa?: string; mensaje: string }
 
+// ── Leads de calculadoras / herramientas gratuitas ─────────────────────────────
+// tipo 'lead': el usuario pide recibir el resultado por email y, OPCIONALMENTE,
+// acepta comunicaciones comerciales. Solo con marketing === true se da de alta en Brevo.
+type LeadResumen = {
+  base: number; ivaPct: number; iva: number; irpfPct: number; irpf: number; total: number; cobras: number
+}
+
+const LEAD_ORIGENES = ['calculadora-iva-irpf'] as const
+
+function escapeHtml(v: string): string {
+  return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
+function parseLeadResumen(raw: unknown): LeadResumen | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const keys: (keyof LeadResumen)[] = ['base', 'ivaPct', 'iva', 'irpfPct', 'irpf', 'total', 'cobras']
+  const out = {} as LeadResumen
+  for (const k of keys) {
+    const n = typeof r[k] === 'number' ? (r[k] as number) : parseFloat(String(r[k]))
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) return null
+    out[k] = Math.round(n * 100) / 100
+  }
+  return out
+}
+
+const eur = (n: number) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })
+
+function buildLeadEmail(nombre: string, r: LeadResumen | null): { subject: string; html: string } {
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes el desglose de tu factura calculado en factulista.com.</p>`
+  const rows = r
+    ? row('Base imponible', eur(r.base)) +
+      row(`IVA (${r.ivaPct} %)`, '+ ' + eur(r.iva)) +
+      row(`Retención IRPF (${r.irpfPct} %)`, '− ' + eur(r.irpf)) +
+      row('Total factura', `<strong>${eur(r.total)}</strong>`) +
+      row('Lo que cobras', `<strong>${eur(r.cobras)}</strong>`)
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Reserva ${r ? eur(r.iva) : 'el IVA'} para el modelo 303: el IVA no es tuyo, lo ingresas a Hacienda cada trimestre.<br><br>
+    ¿Quieres emitir esta factura con validez legal? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return {
+    subject: 'Tu desglose de factura — Factulista',
+    html: buildEmailHtml('Tu desglose de factura', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
+  }
+}
+
+async function addLeadToBrevo(email: string, nombre: string, origen: string): Promise<boolean> {
+  const apiKey = process.env.BREVO_API_KEY?.trim()
+  const listId = parseInt(process.env.BREVO_LEADS_LIST_ID ?? '', 10)
+  if (!apiKey || isNaN(listId)) {
+    console.warn('[forms/lead] BREVO_API_KEY o BREVO_LEADS_LIST_ID no configurados — lead no enviado a Brevo')
+    return false
+  }
+  try {
+    const res = await fetch('https://api.brevo.com/v3/contacts', {
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        email,
+        attributes: {
+          ...(nombre ? { FIRSTNAME: nombre } : {}),
+          ORIGEN_LEAD: origen,
+          FECHA_CONSENTIMIENTO: new Date().toISOString().slice(0, 10),
+        },
+        listIds: [listId],
+        updateEnabled: true,
+      }),
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!res.ok) {
+      console.error('[forms/lead] Brevo error:', res.status, await res.text().catch(() => ''))
+      return false
+    }
+    return true
+  } catch (err) {
+    console.error('[forms/lead] Brevo error (non-fatal):', err)
+    return false
+  }
+}
+
 function buildEmailHtml(subject: string, rows: string, footer?: string): string {
   const ts = new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })
   return `<!DOCTYPE html>
@@ -151,14 +231,15 @@ export async function POST(req: NextRequest) {
 
   // Backwards compat: older forms sent modulo:'CRM' instead of tipo:'CRM'
   const tipo = (body.tipo ?? (body.modulo === 'CRM' ? 'CRM' : undefined)) as string | undefined
-  if (!tipo || !['CRM', 'sugerencia-modulo', 'contacto'].includes(tipo)) {
+  if (!tipo || !['CRM', 'sugerencia-modulo', 'contacto', 'lead'].includes(tipo)) {
     console.error(`[forms] tipo invalido — tipo: "${tipo}", origin: ${origin}, body keys: ${Object.keys(body).join(',')}`)
     return Response.json({ error: 'Campo "tipo" inválido o ausente', debug: { tipo, origin } }, { status: 400 })
   }
 
-  const nombre = (body.nombre as string | undefined)?.trim()
+  const nombre = (body.nombre as string | undefined)?.trim() ?? ''
   const email  = (body.email  as string | undefined)?.trim()
-  if (!nombre || !email) {
+  // En los leads el nombre es opcional; en el resto de formularios sigue siendo obligatorio
+  if (!email || (tipo !== 'lead' && !nombre)) {
     console.error(`[forms] campi mancanti — nombre: "${nombre}", email: "${email}", origin: ${origin}`)
     return Response.json({ error: 'Campos "nombre" y "email" son obligatorios', debug: { hasNombre: !!nombre, hasEmail: !!email } }, { status: 400 })
   }
@@ -193,6 +274,37 @@ export async function POST(req: NextRequest) {
     }
   }
   // ── End Turnstile ─────────────────────────────────────────────────────────────
+
+  // ── Leads (calculadoras): flujo propio, sin email al admin ni Brevo genérico ──
+  if (tipo === 'lead') {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+      return Response.json({ error: 'Email no válido' }, { status: 400 })
+    }
+    const origen = String(body.origen ?? '')
+    if (!(LEAD_ORIGENES as readonly string[]).includes(origen)) {
+      return Response.json({ error: 'Origen de lead no válido' }, { status: 400 })
+    }
+    const nombreLead = nombre.slice(0, 80)
+    const marketing  = body.marketing === true
+    const resumen    = parseLeadResumen(body.resumen)
+
+    const brevoOk = marketing ? await addLeadToBrevo(email, nombreLead, origen) : false
+
+    let emailSent = false
+    const resendKey = process.env.RESEND_API_KEY
+    if (resendKey) {
+      try {
+        const mail = buildLeadEmail(nombreLead, resumen)
+        const r = await new Resend(resendKey).emails.send({ from: FROM_EMAIL, to: email, subject: mail.subject, html: mail.html })
+        emailSent = !!r?.data?.id
+        if (r?.error) console.warn('[forms/lead] Resend error:', r.error)
+      } catch (err) {
+        console.warn('[forms/lead] Resend error (non-fatal):', err)
+      }
+    }
+    console.log(`[forms/lead] origen: ${origen}, marketing: ${marketing}, brevo: ${brevoOk}, emailSent: ${emailSent}`)
+    return Response.json({ success: true, emailSent, subscribed: brevoOk })
+  }
 
   let payload: FormPayload
   if (tipo === 'CRM') {
