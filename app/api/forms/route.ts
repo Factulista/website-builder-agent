@@ -28,7 +28,7 @@ type LeadResumen = {
   base: number; ivaPct: number; iva: number; irpfPct: number; irpf: number; total: number; cobras: number
 }
 
-const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora', 'calculadora-trimestre'] as const
+const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora', 'calculadora-trimestre', 'calculadora-autonomo-sl'] as const
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -226,6 +226,49 @@ function buildTrimEmail(nombre: string, r: TrimResumen | null): { subject: strin
   return {
     subject: `Tus impuestos del ${r ? r.trimestre + 'T' : 'trimestre'} — Factulista`,
     html: buildEmailHtml('Tus impuestos del trimestre', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
+  }
+}
+
+// Resumen de la calculadora autónomo vs SL: solo números
+const SL_KEYS = ['facturacion', 'gastos', 'salario', 'gestoria', 'netoAutonomo', 'impuestosAutonomo', 'netoSueldoSL', 'impuestoSociedades', 'beneficioSL', 'dividendosNetos', 'totalSLReparto', 'totalSLRetenido'] as const
+type SlResumen = Record<typeof SL_KEYS[number], number>
+
+function parseSlResumen(raw: unknown): SlResumen | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const out = {} as SlResumen
+  for (const k of SL_KEYS) {
+    const n = typeof r[k] === 'number' ? (r[k] as number) : parseFloat(String(r[k]))
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) return null
+    out[k] = Math.round(n * 100) / 100
+  }
+  return out
+}
+
+function buildSlEmail(nombre: string, r: SlResumen | null): { subject: string; html: string } {
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes la comparativa entre seguir como autónomo o crear una sociedad limitada, calculada en factulista.com.</p>`
+  const dif = r ? r.totalSLReparto - r.netoAutonomo : 0
+  const rows = r
+    ? row('Facturación anual (sin IVA)', eur(r.facturacion)) +
+      row('Gastos de la actividad', eur(r.gastos)) +
+      row('<b>Como autónomo</b>: te queda', `<strong>${eur(r.netoAutonomo)}</strong>`) +
+      row('Cuota e IRPF como autónomo', eur(r.impuestosAutonomo)) +
+      row('<b>Con SL</b>: sueldo de administrador', eur(r.salario) + ' brutos') +
+      row('Sueldo neto (tras cuota e IRPF)', eur(r.netoSueldoSL)) +
+      row('Gestoría y gastos extra de la SL', eur(r.gestoria)) +
+      row('Impuesto de sociedades', eur(r.impuestoSociedades)) +
+      row('Beneficio que queda en la SL', eur(r.beneficioSL)) +
+      row('Si lo repartes como dividendos (neto)', eur(r.dividendosNetos)) +
+      row('Total para ti con SL repartiendo todo', `<strong>${eur(r.totalSLReparto)}</strong>`) +
+      row('Sueldo neto + beneficio que queda en la SL', `<strong>${eur(r.totalSLRetenido)}</strong>`) +
+      row('Diferencia repartiendo todo', `<strong>${dif >= 0 ? '+ ' + eur(dif) + ' con SL' : eur(-dif) + ' más como autónomo'}</strong>`)
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Estimación orientativa con los tipos de 2026 (impuesto de sociedades de microempresa, escala general y del ahorro del IRPF y cotización de autónomo societario). Antes de constituir una sociedad, revisa tu caso con un asesor.<br><br>
+    Sigas como autónomo o crees tu SL, <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Factulista te sirve para facturar en los dos casos</a>.</p>`
+  return {
+    subject: '¿Autónomo o sociedad limitada? Tu comparativa — Factulista',
+    html: buildEmailHtml('¿Autónomo o sociedad limitada?', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
   }
 }
 
@@ -463,7 +506,9 @@ export async function POST(req: NextRequest) {
               ? buildHoraEmail(nombreLead, parseHoraResumen(body.resumen))
               : origen === 'calculadora-trimestre'
                 ? buildTrimEmail(nombreLead, parseTrimResumen(body.resumen))
-                : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
+                : origen === 'calculadora-autonomo-sl'
+                  ? buildSlEmail(nombreLead, parseSlResumen(body.resumen))
+                  : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
         const r = await new Resend(resendKey).emails.send({ from: FROM_EMAIL, to: email, subject: mail.subject, html: mail.html })
         emailSent = !!r?.data?.id
         if (r?.error) console.warn('[forms/lead] Resend error:', r.error)
