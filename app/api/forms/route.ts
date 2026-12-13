@@ -28,7 +28,7 @@ type LeadResumen = {
   base: number; ivaPct: number; iva: number; irpfPct: number; irpf: number; total: number; cobras: number
 }
 
-const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora'] as const
+const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora', 'calculadora-trimestre'] as const
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -185,6 +185,47 @@ function buildHoraEmail(nombre: string, r: HoraResumen | null): { subject: strin
   return {
     subject: 'Tu precio por hora como autónomo — Factulista',
     html: buildEmailHtml('Tu precio por hora', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
+  }
+}
+
+// Resumen de la calculadora del trimestre (303 + 130): solo números
+const TRIM_KEYS = ['trimestre', 'ingresos', 'ivaRepercutido', 'gastos', 'ivaSoportado', 'resultado303', 'rendimiento', 'pct130', 'retenciones', 'resultado130', 'totalPagar'] as const
+type TrimResumen = Record<typeof TRIM_KEYS[number], number>
+
+function parseTrimResumen(raw: unknown): TrimResumen | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const out = {} as TrimResumen
+  for (const k of TRIM_KEYS) {
+    const n = typeof r[k] === 'number' ? (r[k] as number) : parseFloat(String(r[k]))
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) return null
+    out[k] = Math.round(n * 100) / 100
+  }
+  if (![1, 2, 3, 4].includes(out.trimestre)) return null
+  return out
+}
+
+function buildTrimEmail(nombre: string, r: TrimResumen | null): { subject: string; html: string } {
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes la estimación de tus impuestos del trimestre calculada en factulista.com.</p>`
+  const signo = (n: number) => (n < 0 ? 'a compensar o devolver: ' + eur(-n) : eur(n))
+  const rows = r
+    ? row('Trimestre', `${r.trimestre}T`) +
+      row('Ingresos (base imponible)', eur(r.ingresos)) +
+      row('IVA repercutido', eur(r.ivaRepercutido)) +
+      row('Gastos (base imponible)', eur(r.gastos)) +
+      row('IVA soportado deducible', eur(r.ivaSoportado)) +
+      row('Modelo 303 (IVA)', `<strong>${signo(r.resultado303)}</strong>`) +
+      row('Rendimiento neto del trimestre', eur(r.rendimiento)) +
+      row(`Pago a cuenta IRPF (${String(r.pct130).replace('.', ',')} %) − retenciones`, `${eur(Math.max(0, r.rendimiento) * r.pct130 / 100)} − ${eur(r.retenciones)}`) +
+      row('Modelo 130 (IRPF)', `<strong>${eur(r.resultado130)}</strong>`) +
+      row('Total a pagar este trimestre', `<strong>${eur(r.totalPagar)}</strong>`)
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Estimación orientativa con los datos de un solo trimestre. Si en trimestres anteriores ya pagaste el modelo 130 o tuviste pérdidas, el resultado real puede variar. Consulta con tu asesor antes de presentar.<br><br>
+    ¿Quieres tener tus modelos 303 y 130 calculados solos con tus facturas? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return {
+    subject: `Tus impuestos del ${r ? r.trimestre + 'T' : 'trimestre'} — Factulista`,
+    html: buildEmailHtml('Tus impuestos del trimestre', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
   }
 }
 
@@ -420,7 +461,9 @@ export async function POST(req: NextRequest) {
             ? buildCuotaEmail(nombreLead, parseCuotaResumen(body.resumen))
             : origen === 'calculadora-precio-hora'
               ? buildHoraEmail(nombreLead, parseHoraResumen(body.resumen))
-              : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
+              : origen === 'calculadora-trimestre'
+                ? buildTrimEmail(nombreLead, parseTrimResumen(body.resumen))
+                : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
         const r = await new Resend(resendKey).emails.send({ from: FROM_EMAIL, to: email, subject: mail.subject, html: mail.html })
         emailSent = !!r?.data?.id
         if (r?.error) console.warn('[forms/lead] Resend error:', r.error)
