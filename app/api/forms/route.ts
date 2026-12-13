@@ -28,7 +28,7 @@ type LeadResumen = {
   base: number; ivaPct: number; iva: number; irpfPct: number; irpf: number; total: number; cobras: number
 }
 
-const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos'] as const
+const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora'] as const
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -145,6 +145,46 @@ function buildCuotaEmail(nombre: string, r: CuotaResumen | null): { subject: str
   return {
     subject: 'Tu cuota de autónomos — Factulista',
     html: buildEmailHtml('Tu cuota de autónomos', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
+  }
+}
+
+// Resumen de la calculadora de precio por hora: solo números
+const HORA_KEYS = ['netoMensual', 'gastosMensuales', 'horasSemana', 'semanasAno', 'margen', 'facturacionAnual', 'cuotaAnual', 'irpf', 'precioHora', 'precioDia'] as const
+type HoraResumen = Record<typeof HORA_KEYS[number], number> & { tarifaPlana: boolean }
+
+function parseHoraResumen(raw: unknown): HoraResumen | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const out = {} as HoraResumen
+  for (const k of HORA_KEYS) {
+    const n = typeof r[k] === 'number' ? (r[k] as number) : parseFloat(String(r[k]))
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) return null
+    out[k] = Math.round(n * 100) / 100
+  }
+  out.tarifaPlana = r.tarifaPlana === true
+  return out
+}
+
+function buildHoraEmail(nombre: string, r: HoraResumen | null): { subject: string; html: string } {
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes el cálculo de tu precio por hora como autónomo hecho en factulista.com.</p>`
+  const num = (n: number) => String(n).replace('.', ',')
+  const rows = r
+    ? row('Sueldo neto que quieres', eur(r.netoMensual) + ' al mes') +
+      row('Gastos de la actividad', eur(r.gastosMensuales) + ' al mes') +
+      row('Horas facturables', `${num(r.horasSemana)} h/semana · ${num(r.semanasAno)} semanas/año`) +
+      (r.margen > 0 ? row('Margen para imprevistos', `${num(r.margen)} %`) : '') +
+      row('Facturación anual necesaria', eur(r.facturacionAnual)) +
+      row(r.tarifaPlana ? 'Cuota de autónomos (tarifa plana)' : 'Cuota de autónomos', eur(r.cuotaAnual) + ' al año') +
+      row('IRPF estimado', eur(r.irpf) + ' al año') +
+      row('Precio mínimo por hora', `<strong>${eur(r.precioHora)}</strong> + IVA`) +
+      row('Precio por jornada (8 h)', `<strong>${eur(r.precioDia)}</strong> + IVA`)
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Es el precio mínimo para cubrir tu sueldo, tus gastos, la cuota y el IRPF (estimación con la escala general y las tablas de cotización de 2026). Por debajo de él, trabajas perdiendo dinero.<br><br>
+    ¿Quieres comprobar cada mes si estás facturando lo que necesitas? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return {
+    subject: 'Tu precio por hora como autónomo — Factulista',
+    html: buildEmailHtml('Tu precio por hora', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer),
   }
 }
 
@@ -378,7 +418,9 @@ export async function POST(req: NextRequest) {
           ? buildSueldoEmail(nombreLead, parseSueldoResumen(body.resumen))
           : origen === 'calculadora-cuota-autonomos'
             ? buildCuotaEmail(nombreLead, parseCuotaResumen(body.resumen))
-            : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
+            : origen === 'calculadora-precio-hora'
+              ? buildHoraEmail(nombreLead, parseHoraResumen(body.resumen))
+              : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
         const r = await new Resend(resendKey).emails.send({ from: FROM_EMAIL, to: email, subject: mail.subject, html: mail.html })
         emailSent = !!r?.data?.id
         if (r?.error) console.warn('[forms/lead] Resend error:', r.error)
