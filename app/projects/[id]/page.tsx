@@ -2411,6 +2411,12 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const [metaPixelId, setMetaPixelId] = useState('')
   const [metaPixelSaving, setMetaPixelSaving] = useState<'idle'|'saving'|'saved'>('idle')
   const [seoSubTab, setSeoSubTab] = useState<'checks'|'tools'|'sitemap'|'keywords'>('checks')
+  // Structured data (SoftwareApplication/Organization JSON-LD) + llms.txt intro — edited in SEO tab
+  const [swDescription, setSwDescription] = useState('')
+  const [swFeatures, setSwFeatures] = useState('')
+  const [swSameAs, setSwSameAs] = useState('')
+  const [llmsIntro, setLlmsIntro] = useState('')
+  const [aiDataSaving, setAiDataSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [seoKeywords, setSeoKeywords] = useState<Array<{keyword:string;volume:number;difficulty:number;intent?:string;parentKeyword?:string}>>([])
   const [keywordsUploading, setKeywordsUploading] = useState(false)
   const [kwSearch, setKwSearch] = useState('')
@@ -2945,6 +2951,20 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
     return r
   }
 
+  const saveAiData = async () => {
+    setAiDataSaving('saving')
+    const lines = (v: string) => v.split('\n').map(x => x.trim()).filter(Boolean)
+    const sameAs = lines(swSameAs).filter(u => /^https:\/\/[^\s"<>]+$/.test(u))
+    const { error } = await patchSettings([
+      { path: ['software', 'description'], value: swDescription.trim() },
+      { path: ['software', 'featureList'], value: lines(swFeatures).slice(0, 30) },
+      { path: ['software', 'sameAs'], value: sameAs.slice(0, 20) },
+      llmsIntro.trim() ? { path: ['llmsIntroduction'], value: llmsIntro.trim() } : { path: ['llmsIntroduction'], delete: true },
+    ])
+    setAiDataSaving(error ? 'error' : 'saved')
+    if (!error) setTimeout(() => setAiDataSaving('idle'), 2000)
+  }
+
   const saveBlogHeader = async () => {
     setBlogHeaderSaving('saving')
     const { data: { session: sc } } = await supabase.auth.getSession()
@@ -3421,6 +3441,13 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
       if (config?.media) setMediaMeta(config.media)
       if ((config as any)?.favicon_url) setFaviconUrl((config as any).favicon_url as string)
       setBlogHeaderHtml(config?.blog_header_html ?? '')
+      {
+        const sw = ((config as Record<string, unknown> | null)?.software ?? {}) as { description?: string; featureList?: string[]; sameAs?: string[] }
+        setSwDescription(sw.description ?? '')
+        setSwFeatures((sw.featureList ?? []).join('\n'))
+        setSwSameAs((sw.sameAs ?? []).join('\n'))
+        setLlmsIntro(((config as Record<string, unknown> | null)?.llmsIntroduction as string) ?? '')
+      }
       // Baselines for buildSaveSets's "only write settings this tab changed" check —
       // taken from the DB values BEFORE the in-memory migrations below.
       settingsBaselineRef.current = {
@@ -7816,6 +7843,31 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                             💡 Incolla questo URL in <strong>Google Search Console → Sitemap</strong> per indicizzare tutte le pagine.
                           </div>
 
+
+                          {/* ── Dati strutturati & AI ── */}
+                          <div>
+                            <h3 style={{ margin: '0 0 4px', fontSize: '0.95rem', fontWeight: 700, color: C.text }}>Dati strutturati e AI</h3>
+                            <p style={{ margin: '0 0 12px', fontSize: '0.78rem', color: C.textFaint }}>
+                              Cosa leggono Google (dati strutturati del software, su tutte le pagine) e ChatGPT/Claude (introduzione di llms.txt).
+                            </p>
+                            {([
+                              ['Descrizione del software', swDescription, setSwDescription, 3, 'Una frase: cos’è, per chi, cosa lo distingue.'],
+                              ['Funzionalità (una per riga)', swFeatures, setSwFeatures, 8, 'Elenco delle funzioni principali (featureList).'],
+                              ['Profili ufficiali (un URL per riga)', swSameAs, setSwSameAs, 5, 'Social, Trustpilot, YouTube… solo https.'],
+                              ['Introduzione llms.txt', llmsIntro, setLlmsIntro, 12, 'Dati chiave del prodotto in markdown, letti dagli assistenti AI.'],
+                            ] as Array<[string, string, (v: string) => void, number, string]>).map(([label, val, set, rows, hint]) => (
+                              <div key={label} style={{ marginBottom: '12px' }}>
+                                <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: '#44403c', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '4px' }}>{label}</label>
+                                <textarea value={val} onChange={e => { set(e.target.value); setAiDataSaving('idle') }} rows={rows}
+                                  style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: '7px', padding: '8px 11px', fontSize: '0.8rem', fontFamily: 'inherit', boxSizing: 'border-box', resize: 'vertical' }} />
+                                <p style={{ margin: '2px 0 0', fontSize: '0.67rem', color: C.textFaint }}>{hint}</p>
+                              </div>
+                            ))}
+                            <button onClick={saveAiData} disabled={aiDataSaving === 'saving'}
+                              style={{ padding: '7px 16px', borderRadius: '7px', border: 'none', background: C.text, color: 'white', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                              {aiDataSaving === 'saving' ? 'Salvataggio…' : aiDataSaving === 'saved' ? '✓ Salvato' : aiDataSaving === 'error' ? 'Errore — riprova' : 'Salva dati strutturati e AI'}
+                            </button>
+                          </div>
 
                           {/* ── llms.txt ── */}
                           {(() => {
