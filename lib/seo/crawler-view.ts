@@ -21,6 +21,7 @@ export type SoftwareInfo = {
   offers?: SoftwareOffer[]        // pricing tiers
   aggregateRating?: { ratingValue: string | number; ratingCount: string | number }
   sameAs?: string[]              // official profiles (social, review sites) → Organization.sameAs
+  featureList?: string[]         // main features → SoftwareApplication.featureList
 }
 
 export type SeoMetaContext = {
@@ -208,7 +209,8 @@ export function applySeoMeta(html: string, ctx: SeoMetaContext): string {
   "applicationCategory": "${sEsc(software.applicationCategory || 'BusinessApplication')}",
   "operatingSystem": "${sEsc(software.operatingSystem || 'Web')}",
   "url": "${siteUrl}"${software.description ? `,
-  "description": "${sEsc(software.description)}"` : ''}${offers ? `,
+  "description": "${sEsc(software.description)}"` : ''}${software.featureList?.length ? `,
+  "featureList": ${JSON.stringify(software.featureList.map(f => String(f))).replace(/</g, '\\u003c')}` : ''}${offers ? `,
   "offers": [
     ${offers}
   ]` : ''}${rating}
