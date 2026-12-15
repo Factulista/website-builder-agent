@@ -394,7 +394,7 @@ export const BLOG_POST_CONTENT_CSS = `
     color:#78350f;
     font-style:italic;
   }
-  .post-featured-img{width:100% !important;border-radius:14px !important;margin:1.75rem 0 2.25rem !important;max-height:460px !important;object-fit:cover !important;display:block !important}
+  .post-featured-img{width:100% !important;height:auto !important;border-radius:14px !important;margin:1.75rem 0 2.25rem !important;max-height:460px !important;object-fit:cover !important;display:block !important}
   .blog-post-content{font-size:1.05rem;line-height:1.8;color:#1a1a1a}
   /* h1-h4: margin + scroll-margin stay !important (structural/UX).
      font-size, font-weight, color, line-height: NO !important → Design System wins */
@@ -847,7 +847,7 @@ export function buildBlogPostPage(
   const authorLine = post.author ? `<span class="blog-post-author">${escapeHtml(post.author)}</span>` : ''
   // Featured image: eager load (above fold) + fetchpriority high for LCP
   const featuredImg = post.featured_image
-    ? `<img class="post-featured-img" src="${safeUrl(post.featured_image)}" alt="${escapeHtml(post.title)}" loading="eager" fetchpriority="high" width="760" height="400" decoding="async">`
+    ? `<img class="post-featured-img" src="${safeUrl(post.featured_image)}" alt="${escapeHtml(post.title)}" loading="eager" fetchpriority="high" width="900" height="600" decoding="async">`
     : ''
   const seoTitle = post.seo_title || post.title
   const seoDesc = post.seo_description || post.excerpt || ''
