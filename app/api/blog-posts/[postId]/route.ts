@@ -61,6 +61,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ po
     if (key in body) updates[key] = body[key]
   }
 
+  // The editor re-saves a post when it's closed even if nothing was edited. Skip no-op
+  // saves so updated_at (shown publicly as "Actualizado el" and in dateModified) stays true.
+  const { data: current } = await getSupabase().from('blog_posts').select('*').eq('id', postId).single()
+  if (current) {
+    const row = current as Record<string, unknown>
+    const changed = Object.keys(updates).some(k => k !== 'updated_at' && JSON.stringify(updates[k] ?? null) !== JSON.stringify(row[k] ?? null))
+    if (!changed) return NextResponse.json({ post: current })
+  }
+
   const { data, error } = await getSupabase()
     .from('blog_posts').update(updates).eq('id', postId).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

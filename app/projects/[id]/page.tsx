@@ -2260,6 +2260,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   type BlogPost = { id: string; title: string; slug: string; excerpt: string; featured_image: string | null; status: 'draft' | 'published' | 'scheduled'; published_at: string | null; scheduled_at: string | null; categories: string[]; tags: string[]; seo_title: string | null; seo_description: string | null; content_html?: string; created_at: string; updated_at: string; author: string; related_post_ids?: string[] }
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>([])
   const [blogLoading, setBlogLoading] = useState(false)
+  const [blogSearch, setBlogSearch] = useState('')
+  const [blogSort, setBlogSort] = useState<'updated' | 'published' | 'title'>('updated')
   const [selectedPost, setSelectedPost] = useState<BlogPost | null>(null)
   const [blogHeaderHtml, setBlogHeaderHtml] = useState('')
   const [blogHeaderEditorOpen, setBlogHeaderEditorOpen] = useState(false)
@@ -9394,6 +9396,14 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
 
             // ── Blog list view ─────────────────────────────────────────────────
             if (!selectedPost) {
+              const blogQuery = blogSearch.trim().toLowerCase()
+              const visiblePosts = blogPosts
+                .filter(p => !blogQuery || p.title.toLowerCase().includes(blogQuery) || p.slug.toLowerCase().includes(blogQuery))
+                .sort((a, b) => {
+                  if (blogSort === 'title') return a.title.localeCompare(b.title, 'es')
+                  const key = (p: BlogPost) => new Date(blogSort === 'updated' ? p.updated_at : (p.published_at ?? p.created_at)).getTime()
+                  return key(b) - key(a)
+                })
               return (
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: C.bg }}>
                   {/* Header */}
@@ -9777,16 +9787,44 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                     )
                   })()}
 
+                  {/* Search + sort */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 24px', background: C.white, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+                    <input
+                      type="search"
+                      value={blogSearch}
+                      onChange={e => setBlogSearch(e.target.value)}
+                      placeholder="Cerca per titolo o URL..."
+                      aria-label="Cerca articolo"
+                      style={{ flex: 1, maxWidth: '360px', padding: '7px 12px', border: `1px solid ${C.border}`, borderRadius: '7px', fontSize: '0.8rem', fontFamily: 'inherit', color: C.text, background: C.white, outline: 'none' }}
+                    />
+                    {blogSearch.trim() && <span style={{ fontSize: '0.75rem', color: C.textFaint, whiteSpace: 'nowrap' }}>{visiblePosts.length} di {blogPosts.length}</span>}
+                    <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: C.textFaint, whiteSpace: 'nowrap' }}>
+                      Ordina per
+                      <select
+                        value={blogSort}
+                        onChange={e => setBlogSort(e.target.value as 'updated' | 'published' | 'title')}
+                        style={{ padding: '6px 8px', border: `1px solid ${C.border}`, borderRadius: '7px', fontSize: '0.78rem', fontFamily: 'inherit', color: C.text, background: C.white, cursor: 'pointer' }}
+                      >
+                        <option value="updated">Ultima modifica</option>
+                        <option value="published">Data di pubblicazione</option>
+                        <option value="title">Titolo (A-Z)</option>
+                      </select>
+                    </label>
+                  </div>
+
                   {/* Column headers */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 90px 120px', gap: '0 8px', padding: '8px 24px', background: C.bg, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-                    {['Articolo', 'Stato', 'Data', 'Azioni'].map((h, i) => (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 90px 90px 120px', gap: '0 8px', padding: '8px 33px', background: C.bg, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+                    {['Articolo', 'Stato', 'Pubblicato', 'Aggiornato', 'Azioni'].map((h, i) => (
                       <span key={i} style={{ fontSize: '0.67rem', fontWeight: 700, color: C.textFaint, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</span>
                     ))}
                   </div>
 
                   {/* Post list */}
                   <div style={{ flex: 1, overflowY: 'auto', padding: '8px 16px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    {blogLoading && (
+                    {!blogLoading && blogPosts.length > 0 && visiblePosts.length === 0 && (
+                      <div style={{ padding: '2rem', textAlign: 'center', color: C.textFaint, fontSize: '0.85rem' }}>Nessun articolo trovato per “{blogSearch.trim()}”</div>
+                    )}
+                    {blogLoading && blogPosts.length === 0 && (
                       <div style={{ padding: '2rem', textAlign: 'center', color: C.textFaint, fontSize: '0.85rem' }}>Caricamento...</div>
                     )}
                     {!blogLoading && blogPosts.length === 0 && (
@@ -9796,12 +9834,12 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                         <div style={{ fontSize: '0.8rem' }}>Crea il tuo primo post o genera uno con AI</div>
                       </div>
                     )}
-                    {blogPosts.map(post => (
+                    {visiblePosts.map(post => (
                       <div
                         key={post.id}
                         onClick={() => openPost(post)}
                         style={{
-                          display: 'grid', gridTemplateColumns: '1fr 120px 90px 120px', gap: '0 8px',
+                          display: 'grid', gridTemplateColumns: '1fr 110px 90px 90px 120px', gap: '0 8px',
                           alignItems: 'center', padding: '12px 16px',
                           background: C.white, border: `1px solid ${C.border}`,
                           borderRadius: '10px', cursor: 'pointer',
@@ -9824,6 +9862,10 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                         {/* Date */}
                         <span style={{ fontSize: '0.75rem', color: C.textFaint, whiteSpace: 'nowrap' }}>
                           {listDateLabel(post)}
+                        </span>
+                        {/* Last update */}
+                        <span title={new Date(post.updated_at).toLocaleString('it-IT')} style={{ fontSize: '0.75rem', color: C.textFaint, whiteSpace: 'nowrap' }}>
+                          {new Date(post.updated_at).toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: '2-digit' })}
                         </span>
                         {/* Actions */}
                         <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }} onClick={e => e.stopPropagation()}>
@@ -9853,7 +9895,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                 {/* Editor header */}
                 <div style={{ padding: '10px 16px', borderBottom: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, background: C.white }}>
                   <button
-                    onClick={async () => { await flushBlogSave(); setSelectedPost(null) }}
+                    onClick={async () => { await flushBlogSave(); setSelectedPost(null); loadBlogPosts() }}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.textFaint, fontSize: '0.85rem', padding: '4px 8px', borderRadius: '6px', fontFamily: 'inherit', fontWeight: 500 }}
                   >← Lista</button>
                   <div style={{ width: '1px', height: '16px', background: C.border }} />
