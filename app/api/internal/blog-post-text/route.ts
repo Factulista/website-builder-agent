@@ -3,6 +3,8 @@
  * GET  ?projectId=&slug=      → { id, title, excerpt, seo_title, seo_description, content_html }
  * POST { projectId, slug, replacements: [{ from, to }] }
  *      → exact-string replacements in title / excerpt / seo_title / seo_description / content_html.
+ *      Optional: featured_image (https URL) and status ('draft' | 'published'); a managed 301
+ *      for /blog/<slug> only applies once the post is no longer published.
  * Blog pages render live from blog_posts, so the change is public at once (CDN ≤10 min).
  */
 import { NextRequest, NextResponse } from 'next/server'
@@ -12,13 +14,14 @@ import { requireInternalSecret } from '../../../../lib/api-auth'
 export const runtime = 'nodejs'
 
 const FIELDS = ['title', 'excerpt', 'seo_title', 'seo_description', 'content_html'] as const
+const EXTRA = ['featured_image', 'status'] as const
 
 function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 }
 
 async function load(projectId: string, slug: string) {
-  return sb().from('blog_posts').select(`id, ${FIELDS.join(', ')}`).eq('project_id', projectId).eq('slug', slug).maybeSingle()
+  return sb().from('blog_posts').select(`id, ${[...FIELDS, ...EXTRA].join(', ')}`).eq('project_id', projectId).eq('slug', slug).maybeSingle()
 }
 
 export async function GET(req: NextRequest) {
@@ -39,14 +42,23 @@ export async function POST(req: NextRequest) {
   const projectId = String(body?.projectId ?? '')
   const slug = String(body?.slug ?? '')
   const replacements = (body?.replacements ?? []) as Array<{ from: string; to: string }>
-  if (!projectId || !slug || !replacements.length) return NextResponse.json({ error: 'projectId, slug, replacements required' }, { status: 400 })
+  const extra: Record<string, string> = {}
+  if (body?.featured_image !== undefined) {
+    if (typeof body.featured_image !== 'string' || !/^https:\/\/\S+$/.test(body.featured_image)) return NextResponse.json({ error: 'invalid featured_image' }, { status: 400 })
+    extra.featured_image = body.featured_image
+  }
+  if (body?.status !== undefined) {
+    if (body.status !== 'draft' && body.status !== 'published') return NextResponse.json({ error: 'invalid status' }, { status: 400 })
+    extra.status = body.status
+  }
+  if (!projectId || !slug || (!replacements.length && !Object.keys(extra).length)) return NextResponse.json({ error: 'projectId, slug and replacements, featured_image or status required' }, { status: 400 })
 
   const { data, error } = await load(projectId, slug)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'not found' }, { status: 404 })
 
   const row = data as unknown as Record<string, string | null> & { id: string }
-  const update: Record<string, string> = {}
+  const update: Record<string, string> = { ...extra }
   const applied: Record<string, number> = {}
   for (const f of FIELDS) {
     let v = row[f]
