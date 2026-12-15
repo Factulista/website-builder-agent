@@ -1,0 +1,336 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Factulista//Calendario fiscal 2027//ES
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Calendario fiscal 2027
+BEGIN:VEVENT
+UID:cf2027-0@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270120
+DTEND;VALUE=DATE:20270121
+SUMMARY:Hacienda: último día. Retenciones 4T 2026: modelos 111 y 115
+DESCRIPTION:Si pagas nóminas\, profesionales con retención o un local a
+ lquilado. Comprueba la fecha en la sede de la Agencia Tributaria. Más i
+ nformación: https://www.factulista.com/blog/calendario-fiscal-2027-para
+ -autonomos-y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. Retenciones 4T 2026: modelos 111 y 11
+ 5
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. Retenciones 4T 2026: modelos 111 y 11
+ 5
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-0-dom@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270115
+DTEND;VALUE=DATE:20270116
+SUMMARY:Hacienda: último día para domiciliar. Retenciones 4T 2026: mode
+ los 111 y 115
+DESCRIPTION:Solo si quieres pagar con cargo en tu cuenta. Después puedes
+  presentar hasta el 20 de enero pagando de otra forma.
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día para domiciliar. Retenciones 4T 2026: 
+ modelos 111 y 115
+TRIGGER:-P3D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-1@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270202
+SUMMARY:Hacienda: último día. IVA e IRPF 4T 2026: modelos 303\, 130 o 1
+ 31 y 349
+DESCRIPTION:Casi todos los autónomos\; el 349\, solo con operaciones en 
+ la UE. Comprueba la fecha en la sede de la Agencia Tributaria. Más info
+ rmación: https://www.factulista.com/blog/calendario-fiscal-2027-para-au
+ tonomos-y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. IVA e IRPF 4T 2026: modelos 303\, 130
+  o 131 y 349
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. IVA e IRPF 4T 2026: modelos 303\, 130
+  o 131 y 349
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-1-dom@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270127
+DTEND;VALUE=DATE:20270128
+SUMMARY:Hacienda: último día para domiciliar. IVA e IRPF 4T 2026: model
+ os 303\, 130 o 131 y 349
+DESCRIPTION:Solo si quieres pagar con cargo en tu cuenta. Después puedes
+  presentar hasta el 1 de febrero pagando de otra forma.
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día para domiciliar. IVA e IRPF 4T 2026: m
+ odelos 303\, 130 o 131 y 349
+TRIGGER:-P3D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-2@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270202
+SUMMARY:Hacienda: último día. Resúmenes anuales 2026: modelos 390\, 19
+ 0 y 180
+DESCRIPTION:Resúmenes anuales de IVA\, retenciones y alquiler. Comprueba
+  la fecha en la sede de la Agencia Tributaria. Más información: https:
+ //www.factulista.com/blog/calendario-fiscal-2027-para-autonomos-y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. Resúmenes anuales 2026: modelos 390\
+ , 190 y 180
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. Resúmenes anuales 2026: modelos 390\
+ , 190 y 180
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-3@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270302
+SUMMARY:Hacienda: último día. Operaciones con terceros 2026: modelo 347
+DESCRIPTION:Si superaste 3.005\,06 € con un mismo cliente o proveedor. 
+ Comprueba la fecha en la sede de la Agencia Tributaria. Más informació
+ n: https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. Operaciones con terceros 2026: modelo
+  347
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. Operaciones con terceros 2026: modelo
+  347
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-5@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270420
+DTEND;VALUE=DATE:20270421
+SUMMARY:Hacienda: último día. 1T 2027: modelos 303\, 130 o 131\, 111\, 
+ 115 y 349
+DESCRIPTION:Según los modelos que te correspondan. Comprueba la fecha en
+  la sede de la Agencia Tributaria. Más información: https://www.factul
+ ista.com/blog/calendario-fiscal-2027-para-autonomos-y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. 1T 2027: modelos 303\, 130 o 131\, 11
+ 1\, 115 y 349
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. 1T 2027: modelos 303\, 130 o 131\, 11
+ 1\, 115 y 349
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-5-dom@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270415
+DTEND;VALUE=DATE:20270416
+SUMMARY:Hacienda: último día para domiciliar. 1T 2027: modelos 303\, 13
+ 0 o 131\, 111\, 115 y 349
+DESCRIPTION:Solo si quieres pagar con cargo en tu cuenta. Después puedes
+  presentar hasta el 20 de abril pagando de otra forma.
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día para domiciliar. 1T 2027: modelos 303\
+ , 130 o 131\, 111\, 115 y 349
+TRIGGER:-P3D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-6@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270720
+DTEND;VALUE=DATE:20270721
+SUMMARY:Hacienda: último día. 2T 2027: modelos 303\, 130 o 131\, 111\, 
+ 115 y 349
+DESCRIPTION:Según los modelos que te correspondan. Comprueba la fecha en
+  la sede de la Agencia Tributaria. Más información: https://www.factul
+ ista.com/blog/calendario-fiscal-2027-para-autonomos-y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. 2T 2027: modelos 303\, 130 o 131\, 11
+ 1\, 115 y 349
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. 2T 2027: modelos 303\, 130 o 131\, 11
+ 1\, 115 y 349
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-6-dom@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20270715
+DTEND;VALUE=DATE:20270716
+SUMMARY:Hacienda: último día para domiciliar. 2T 2027: modelos 303\, 13
+ 0 o 131\, 111\, 115 y 349
+DESCRIPTION:Solo si quieres pagar con cargo en tu cuenta. Después puedes
+  presentar hasta el 20 de julio pagando de otra forma.
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día para domiciliar. 2T 2027: modelos 303\
+ , 130 o 131\, 111\, 115 y 349
+TRIGGER:-P3D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-7@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20271020
+DTEND;VALUE=DATE:20271021
+SUMMARY:Hacienda: último día. 3T 2027: modelos 303\, 130 o 131\, 111\, 
+ 115 y 349
+DESCRIPTION:Según los modelos que te correspondan. Comprueba la fecha en
+  la sede de la Agencia Tributaria. Más información: https://www.factul
+ ista.com/blog/calendario-fiscal-2027-para-autonomos-y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. 3T 2027: modelos 303\, 130 o 131\, 11
+ 1\, 115 y 349
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. 3T 2027: modelos 303\, 130 o 131\, 11
+ 1\, 115 y 349
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-7-dom@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20271015
+DTEND;VALUE=DATE:20271016
+SUMMARY:Hacienda: último día para domiciliar. 3T 2027: modelos 303\, 13
+ 0 o 131\, 111\, 115 y 349
+DESCRIPTION:Solo si quieres pagar con cargo en tu cuenta. Después puedes
+  presentar hasta el 20 de octubre pagando de otra forma.
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día para domiciliar. 3T 2027: modelos 303\
+ , 130 o 131\, 111\, 115 y 349
+TRIGGER:-P3D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-8@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20280120
+DTEND;VALUE=DATE:20280121
+SUMMARY:Hacienda: último día. Retenciones 4T 2027: modelos 111 y 115
+DESCRIPTION:Si practicas retenciones. Comprueba la fecha en la sede de la
+  Agencia Tributaria. Más información: https://www.factulista.com/blog/
+ calendario-fiscal-2027-para-autonomos-y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. Retenciones 4T 2027: modelos 111 y 11
+ 5
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. Retenciones 4T 2027: modelos 111 y 11
+ 5
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:cf2027-9@factulista.com
+DTSTAMP:20261215T120000Z
+DTSTART;VALUE=DATE:20280131
+DTEND;VALUE=DATE:20280201
+SUMMARY:Hacienda: último día. IVA e IRPF 4T 2027: modelos 303\, 130 o 1
+ 31\, 349 y resúmenes anuales
+DESCRIPTION:Casi todos los autónomos. Comprueba la fecha en la sede de l
+ a Agencia Tributaria. Más información: https://www.factulista.com/blog
+ /calendario-fiscal-2027-para-autonomos-y-pymes
+URL:https://www.factulista.com/blog/calendario-fiscal-2027-para-autonomos
+ -y-pymes
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. IVA e IRPF 4T 2027: modelos 303\, 130
+  o 131\, 349 y resúmenes anuales
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Hacienda: último día. IVA e IRPF 4T 2027: modelos 303\, 130
+  o 131\, 349 y resúmenes anuales
+TRIGGER:-P1D
+END:VALARM
+END:VEVENT
+END:VCALENDAR

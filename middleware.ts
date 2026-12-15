@@ -48,6 +48,11 @@ export function middleware(req: NextRequest) {
     return NextResponse.next()
   }
 
+  // Static downloads (PDF, .ics) linked from blog posts live in /public/descargas
+  if (url.pathname.startsWith('/descargas/') && host === `www.${ROOT_DOMAIN}`) {
+    return NextResponse.next()
+  }
+
   // www.factulista.com → serve the published site of the root project
   // ROOT_DOMAIN_PROJECT env var controls which project slug is served at the root domain.
   // We pass x-original-host so servePreview can build base href / siteUrl with the
