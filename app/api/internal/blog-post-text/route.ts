@@ -5,6 +5,8 @@
  *      → exact-string replacements in title / excerpt / seo_title / seo_description / content_html.
  *      Optional: featured_image (https URL) and status ('draft' | 'published'); a managed 301
  *      for /blog/<slug> only applies once the post is no longer published.
+ * POST { projectId, slug, create: { title, content_html, excerpt, seo_title, seo_description, featured_image }, like, status? }
+ *      → inserts a NEW post (409 if the slug exists), copying author/categories from the post `like`.
  * Blog pages render live from blog_posts, so the change is public at once (CDN ≤10 min).
  */
 import { NextRequest, NextResponse } from 'next/server'
@@ -50,6 +52,27 @@ export async function POST(req: NextRequest) {
   if (body?.status !== undefined) {
     if (body.status !== 'draft' && body.status !== 'published') return NextResponse.json({ error: 'invalid status' }, { status: 400 })
     extra.status = body.status
+  }
+  if (body?.create) {
+    const c = body.create as Record<string, unknown>
+    if (!projectId || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || typeof c.title !== 'string' || !c.title || typeof c.content_html !== 'string' || !c.content_html) {
+      return NextResponse.json({ error: 'projectId, valid slug, create.title and create.content_html required' }, { status: 400 })
+    }
+    const { data: dup, error: dupErr } = await sb().from('blog_posts').select('id').eq('project_id', projectId).eq('slug', slug).limit(1)
+    if (dupErr) return NextResponse.json({ error: dupErr.message }, { status: 500 })
+    if (dup?.length) return NextResponse.json({ error: 'slug already exists' }, { status: 409 })
+    const { data: like } = await sb().from('blog_posts').select('author, categories').eq('project_id', projectId).eq('slug', String(body.like ?? '')).maybeSingle()
+    if (!like) return NextResponse.json({ error: 'post `like` not found' }, { status: 404 })
+    const str = (k: string) => (typeof c[k] === 'string' ? (c[k] as string) : null)
+    const status = extra.status ?? 'draft'
+    const { data: post, error: insErr } = await sb().from('blog_posts').insert({
+      project_id: projectId, slug, title: c.title, content_html: c.content_html,
+      excerpt: str('excerpt') ?? '', seo_title: str('seo_title'), seo_description: str('seo_description'),
+      featured_image: str('featured_image'), author: like.author ?? '', categories: like.categories ?? [], tags: [],
+      status, published_at: status === 'published' ? new Date().toISOString() : null,
+    }).select('id, slug, status, author, categories').single()
+    if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
+    return NextResponse.json({ message: 'created', post })
   }
   if (!projectId || !slug || (!replacements.length && !Object.keys(extra).length)) return NextResponse.json({ error: 'projectId, slug and replacements, featured_image or status required' }, { status: 400 })
 
