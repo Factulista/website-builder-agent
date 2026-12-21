@@ -2,7 +2,7 @@ import { lastModified } from './last-modified'
 import { buildVideoJsonLd, YT_FACADE_SCRIPT } from './youtube'
 import { FRAME_GLOBAL_FIX } from './shared-frame'
 import { resolveNfdIcon } from './components/index'
-import { buildMegaLayout, rebuildRecursosPanel, MEGA_LAYOUT_CSS, ensureAsesoriasNav, megaGroupLabel } from './mega-funcionalidades'
+import { buildMegaLayout, rebuildRecursosPanel, recursosMobileLinks, MEGA_LAYOUT_CSS, ensureAsesoriasNav, megaGroupLabel } from './mega-funcionalidades'
 import { injectSocialShareLinks } from './social-share'
 import { autonomosMobileLinks } from './preview'
 import { stripLegacyHamburgerScripts } from './legacy-scripts'
@@ -183,7 +183,7 @@ export function ensureMobileNav(html: string, megaPages: MegaPage[]): string {
   const accent = ctaAll.find(c => /btn-accent-nav/.test(c))
   const ctas = [ghost, accent].filter(Boolean).map(c => '  ' + c).join('\n')
   const autonomosBlock = `  <details class="mobile-fn">\n    <summary>Autónomos</summary>\n${autonomosMobileLinks()}\n  </details>`
-  const recursosBlock = `  <details class="mobile-fn">\n    <summary>Recursos</summary>\n    <a href="./blog">Blog</a>\n    <a href="./ayuda">Ayuda</a>\n  </details>`
+  const recursosBlock = `  <details class="mobile-fn">\n    <summary>Recursos</summary>\n${recursosMobileLinks()}\n  </details>`
   const panel = `<div id="mobileMenu" class="mobile-menu">\n${autonomosBlock}\n${details}\n${recursosBlock}\n  <a href="./precios">Precios</a>\n  <a href="#contact">Contacto</a>\n${ctas}\n</div>`
   if (/<\/nav>/i.test(html)) html = html.replace(/<\/nav>/i, `</nav>\n${panel}`)
   else if (/<\/header>/i.test(html)) html = html.replace(/<\/header>/i, `</header>\n${panel}`)

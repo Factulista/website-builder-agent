@@ -4,7 +4,7 @@ import { buildSharedFrameCss, FRAME_GLOBAL_FIX } from './shared-frame'
 import { mergeRootVars } from './design-system'
 import { applySeoMeta } from './seo/crawler-view'
 import { resolveNfdIcon } from './components/index'
-import { buildMegaLayout, rebuildRecursosPanel, MEGA_LAYOUT_CSS, ensureAsesoriasNav, megaGroupLabel } from './mega-funcionalidades'
+import { buildMegaLayout, rebuildRecursosPanel, recursosMobileLinks, MEGA_LAYOUT_CSS, ensureAsesoriasNav, megaGroupLabel } from './mega-funcionalidades'
 import { injectSocialShareLinks } from './social-share'
 import { coalesce } from './request-coalesce'
 import { stripLegacyHamburgerScripts } from './legacy-scripts'
@@ -211,7 +211,7 @@ function rebuildMobileMenu(html: string, megaPages: MegaPage[]): string {
   // dropdown counterparts — see injectAutonomosMegaMenu's doc comment for why
   // Autónomos isn't part of the megaPages/megaMenu field system.
   const autonomosBlock = `  <details class="mobile-fn">\n    <summary>Autónomos</summary>\n${autonomosMobileLinks()}\n  </details>`
-  const recursosBlock = `  <details class="mobile-fn">\n    <summary>Recursos</summary>\n    <a href="./blog">Blog</a>\n    <a href="./ayuda">Ayuda</a>\n  </details>`
+  const recursosBlock = `  <details class="mobile-fn">\n    <summary>Recursos</summary>\n${recursosMobileLinks()}\n  </details>`
 
   // Extract CTAs (btn-ghost-nav / btn-accent-nav) from existing inner HTML
   const ctaRe = /<a[^>]*class="[^"]*btn-(?:ghost|accent)-nav[^"]*"[\s\S]*?<\/a>/g
@@ -276,7 +276,7 @@ function ensureMobileNav(html: string, megaPages: MegaPage[]): string {
   const accent = ctaAll.find(c => /btn-accent-nav/.test(c))
   const ctas = [ghost, accent].filter(Boolean).map(c => '  ' + c).join('\n')
   const autonomosBlock = `  <details class="mobile-fn">\n    <summary>Autónomos</summary>\n${autonomosMobileLinks()}\n  </details>`
-  const recursosBlock = `  <details class="mobile-fn">\n    <summary>Recursos</summary>\n    <a href="./blog">Blog</a>\n    <a href="./ayuda">Ayuda</a>\n  </details>`
+  const recursosBlock = `  <details class="mobile-fn">\n    <summary>Recursos</summary>\n${recursosMobileLinks()}\n  </details>`
   const panel = `<div id="mobileMenu" class="mobile-menu">\n${autonomosBlock}\n${details}\n${recursosBlock}\n  <a href="./precios">Precios</a>\n  <a href="#contact">Contacto</a>\n${ctas}\n</div>`
   if (/<\/nav>/i.test(html)) html = html.replace(/<\/nav>/i, `</nav>\n${panel}`)
   else if (/<\/header>/i.test(html)) html = html.replace(/<\/header>/i, `</header>\n${panel}`)
