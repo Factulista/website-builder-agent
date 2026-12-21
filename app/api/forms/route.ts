@@ -28,7 +28,7 @@ type LeadResumen = {
   base: number; ivaPct: number; iva: number; irpfPct: number; irpf: number; total: number; cobras: number
 }
 
-const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora', 'calculadora-trimestre', 'calculadora-autonomo-sl'] as const
+const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora', 'calculadora-trimestre', 'calculadora-autonomo-sl', 'calculadoras-indice'] as const
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -272,6 +272,25 @@ function buildSlEmail(nombre: string, r: SlResumen | null): { subject: string; h
   }
 }
 
+// Suscripción desde la página índice de calculadoras (no hay cálculo: es un alta a la newsletter)
+function buildIndiceEmail(nombre: string): { subject: string; html: string } {
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const base = 'https://www.factulista.com/'
+  const calcs: [string, string][] = [
+    ['calculadora-iva-irpf', 'Factura con IVA e IRPF'],
+    ['calculadora-sueldo-neto-autonomo', 'Sueldo neto del autónomo'],
+    ['calculadora-cuota-autonomos', 'Cuota de autónomos'],
+    ['calculadora-precio-hora-autonomo', 'Precio por hora'],
+    ['calculadora-modelo-303-130', 'Impuestos del trimestre (303 y 130)'],
+    ['calculadora-autonomo-o-sociedad-limitada', '¿Autónomo o sociedad limitada?'],
+  ]
+  const lista = calcs.map(([slug, nom]) => `<li style="margin:4px 0"><a href="${base}${slug}" style="color:#1d4ed8">${nom}</a></li>`).join('')
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>¡Gracias por suscribirte! Te avisaremos de los plazos de impuestos de los autónomos, de los cambios de IVA, IRPF y cuotas, y de las nuevas calculadoras que publiquemos.<br><br>Mientras tanto, aquí tienes todas las calculadoras gratuitas de Factulista:</p><ul style="padding:8px 28px 0 48px;margin:0;color:#374151;">${lista}</ul>`
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Puedes darte de baja en cualquier momento desde el enlace que encontrarás al final de cada email.<br><br>
+    ¿Quieres facturar fácil y cumpliendo con VeriFactu? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return { subject: 'Bienvenido a las novedades para autónomos de Factulista', html: buildEmailHtml('¡Ya estás suscrito!', intro, footer) }
+}
+
 async function addLeadToBrevo(email: string, nombre: string, origen: string): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY?.trim()
   const listId = parseInt(process.env.BREVO_LEADS_LIST_ID ?? '', 10)
@@ -491,6 +510,9 @@ export async function POST(req: NextRequest) {
     }
     const nombreLead = nombre.slice(0, 80)
     const marketing  = body.marketing === true
+    if (origen === 'calculadoras-indice' && !marketing) {
+      return Response.json({ error: 'Para suscribirte tienes que aceptar recibir nuestros emails' }, { status: 400 })
+    }
 
     const brevoOk = marketing ? await addLeadToBrevo(email, nombreLead, origen) : false
 
@@ -508,7 +530,9 @@ export async function POST(req: NextRequest) {
                 ? buildTrimEmail(nombreLead, parseTrimResumen(body.resumen))
                 : origen === 'calculadora-autonomo-sl'
                   ? buildSlEmail(nombreLead, parseSlResumen(body.resumen))
-                  : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
+                  : origen === 'calculadoras-indice'
+                    ? buildIndiceEmail(nombreLead)
+                    : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
         const r = await new Resend(resendKey).emails.send({ from: FROM_EMAIL, to: email, subject: mail.subject, html: mail.html })
         emailSent = !!r?.data?.id
         if (r?.error) console.warn('[forms/lead] Resend error:', r.error)
