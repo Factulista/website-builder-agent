@@ -140,6 +140,7 @@ type ResItem = { slug: string; name: string; desc: string; icon: string; tone: s
 const RECURSOS: ResItem[] = [
   { slug: 'blog', name: 'Blog', desc: 'Guías sobre VeriFactu, impuestos y facturación', icon: '📚', tone: 'blue' },
   { slug: 'impuestos', name: 'Impuestos y regímenes', desc: 'IVA, IGIC, IPSI, recargo de equivalencia y Facturae', icon: '🧾', tone: 'purple' },
+  { slug: 'calculadoras', name: 'Calculadoras', desc: 'IVA e IRPF, sueldo neto y cuota de autónomos', icon: '🧮', tone: 'orange' },
   { slug: 'ayuda', name: 'Ayuda', desc: 'Resuelve tus dudas sobre cómo usar Factulista', icon: '💬', tone: 'green' },
   { slug: 'migrar-a-factulista', name: 'Migración a Factulista', desc: 'Cámbiate desde tu programa actual sin empezar de cero', icon: '🔄', tone: 'yellow' },
 ]
@@ -182,7 +183,7 @@ export const RES_MEGA_CSS = `${R}{width:340px!important;max-width:min(95vw,340px
   `${R} .fct-mega-link--icon{display:flex!important;align-items:flex-start!important;gap:12px!important;padding:10px!important;border-radius:10px!important;text-decoration:none!important;white-space:normal!important;transition:background-color .15s ease!important;}` +
   `${R} .fct-mega-link--icon:hover{background:#f5f5f4!important;}${R} .fct-mega-link--icon:focus-visible{outline:2px solid #111!important;outline-offset:1px!important;}` +
   `${R} .fct-mega-icon{width:32px!important;height:32px!important;border-radius:50%!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:16px!important;line-height:1!important;flex-shrink:0!important;}` +
-  `${R} .fct-mega-icon--blue{background:#e6eefc!important;}${R} .fct-mega-icon--green{background:#e3f5ea!important;}${R} .fct-mega-icon--yellow{background:#fdf3d6!important;}${R} .fct-mega-icon--purple{background:#efe7fb!important;}` +
+  `${R} .fct-mega-icon--blue{background:#e6eefc!important;}${R} .fct-mega-icon--green{background:#e3f5ea!important;}${R} .fct-mega-icon--yellow{background:#fdf3d6!important;}${R} .fct-mega-icon--purple{background:#efe7fb!important;}${R} .fct-mega-icon--orange{background:#fdebdc!important;}` +
   `${R} .fct-mega-text{display:block!important;min-width:0!important;}` +
   `${R} .fct-mega-name{display:block!important;font-size:14px!important;font-weight:500!important;color:#2b2b2b!important;line-height:1.3!important;}` +
   `${R} .fct-mega-desc{display:block!important;font-size:12.5px!important;font-weight:400!important;color:#8a8a8a!important;line-height:1.4!important;margin-top:2px!important;}` +
