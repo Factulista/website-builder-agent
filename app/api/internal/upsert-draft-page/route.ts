@@ -1,6 +1,6 @@
 /**
  * POST /api/internal/upsert-draft-page
- * Body: { projectId, slug, html, name, fields?: { megaMenu?, megaMenuLabel?, megaMenuIcon?, menuLabel?, inMenu?, og_title? } }
+ * Body: { projectId, slug, html, name, fields?: { megaMenu?, megaMenuLabel?, megaMenuIcon?, menuLabel?, inMenu?, og_title?, og_image? } }
  * Creates the DRAFT page if it doesn't exist (appended at the end), or replaces its html/name/fields.
  * Never touches published pages: the page goes live only when published from the builder.
  * Stale `blocks` are dropped so the builder re-splits the new html.
@@ -12,7 +12,7 @@ import { updatePages } from '../../../../lib/pages-store'
 
 export const runtime = 'nodejs'
 
-const ALLOWED = ['megaMenu', 'megaMenuLabel', 'megaMenuIcon', 'menuLabel', 'inMenu', 'og_title'] as const
+const ALLOWED = ['megaMenu', 'megaMenuLabel', 'megaMenuIcon', 'menuLabel', 'inMenu', 'og_title', 'og_image'] as const
 
 export async function POST(req: NextRequest) {
   const authErr = requireInternalSecret(req)
