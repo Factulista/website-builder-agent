@@ -140,7 +140,7 @@ type ResItem = { slug: string; name: string; desc: string; icon: string; tone: s
 const RECURSOS: ResItem[] = [
   { slug: 'blog', name: 'Blog', desc: 'Guías sobre VeriFactu, impuestos y facturación', icon: '📚', tone: 'blue' },
   { slug: 'impuestos', name: 'Impuestos y regímenes', desc: 'IVA, IGIC, IPSI, recargo de equivalencia y Facturae', icon: '🧾', tone: 'purple' },
-  { slug: 'calculadoras', name: 'Calculadoras', desc: 'IVA e IRPF, sueldo neto y cuota de autónomos', icon: '🧮', tone: 'orange' },
+  { slug: 'calculadoras', name: 'Calculadoras', desc: 'Facturas, impuestos, cuota, sueldo neto y precio por hora', icon: '🧮', tone: 'orange' },
   { slug: 'ayuda', name: 'Ayuda', desc: 'Resuelve tus dudas sobre cómo usar Factulista', icon: '💬', tone: 'green' },
   { slug: 'migrar-a-factulista', name: 'Migración a Factulista', desc: 'Cámbiate desde tu programa actual sin empezar de cero', icon: '🔄', tone: 'yellow' },
 ]
