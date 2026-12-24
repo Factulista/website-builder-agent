@@ -28,7 +28,7 @@ type LeadResumen = {
   base: number; ivaPct: number; iva: number; irpfPct: number; irpf: number; total: number; cobras: number
 }
 
-const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora', 'calculadora-trimestre', 'calculadora-autonomo-sl', 'calculadoras-indice'] as const
+const LEAD_ORIGENES = ['calculadora-iva-irpf', 'calculadora-sueldo-neto', 'calculadora-cuota-autonomos', 'calculadora-precio-hora', 'calculadora-trimestre', 'calculadora-autonomo-sl', 'calculadoras-indice', 'calculadora-quitar-iva', 'asistente-iva-factura', 'calculadora-ipc', 'calculadora-recargo-equivalencia', 'calculadora-amortizacion'] as const
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -283,12 +283,189 @@ function buildIndiceEmail(nombre: string): { subject: string; html: string } {
     ['calculadora-precio-hora-autonomo', 'Precio por hora'],
     ['calculadora-modelo-303-130', 'Impuestos del trimestre (303 y 130)'],
     ['calculadora-autonomo-o-sociedad-limitada', '¿Autónomo o sociedad limitada?'],
+    ['calculadora-quitar-iva', 'Quitar o añadir el IVA'],
+    ['que-iva-pongo-en-mi-factura', '¿Qué IVA pongo en mi factura?'],
+    ['calculadora-actualizar-precios-ipc', 'Actualizar precios con el IPC'],
+    ['calculadora-recargo-equivalencia', 'Recargo de equivalencia'],
+    ['calculadora-amortizacion', 'Amortización de activos'],
   ]
   const lista = calcs.map(([slug, nom]) => `<li style="margin:4px 0"><a href="${base}${slug}" style="color:#1d4ed8">${nom}</a></li>`).join('')
   const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>¡Gracias por suscribirte! Te avisaremos de los plazos de impuestos de los autónomos, de los cambios de IVA, IRPF y cuotas, y de las nuevas calculadoras que publiquemos.<br><br>Mientras tanto, aquí tienes todas las calculadoras gratuitas de Factulista:</p><ul style="padding:8px 28px 0 48px;margin:0;color:#374151;">${lista}</ul>`
   const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Puedes darte de baja en cualquier momento desde el enlace que encontrarás al final de cada email.<br><br>
     ¿Quieres facturar fácil y cumpliendo con VeriFactu? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
   return { subject: 'Bienvenido a las novedades para autónomos de Factulista', html: buildEmailHtml('¡Ya estás suscrito!', intro, footer) }
+}
+
+// ── Calculadora quitar / añadir IVA ─────────────────────────────────────────────
+function parseNums(raw: unknown, keys: readonly string[]): Record<string, number> | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const out: Record<string, number> = {}
+  for (const k of keys) {
+    const n = typeof r[k] === 'number' ? (r[k] as number) : parseFloat(String(r[k]))
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9) return null
+    out[k] = Math.round(n * 100) / 100
+  }
+  return out
+}
+const pctEs = (n: number) => String(n).replace('.', ',') + '\u00a0%'
+
+function buildQuitarIvaEmail(nombre: string, raw: unknown): { subject: string; html: string } {
+  const r = parseNums(raw, ['base', 'iva', 'recargo', 'total', 'irpfPct', 'irpf', 'liquido'])
+  const quitar = !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).quitar === true
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes el desglose que has calculado en factulista.com (${quitar ? 'quitando el IVA de un precio' : 'añadiendo el IVA a un precio'}).</p>`
+  const rows = r
+    ? row('Base imponible', eur(r.base)) + row('IVA', eur(r.iva)) +
+      (r.recargo > 0 ? row('Recargo de equivalencia', eur(r.recargo)) : '') +
+      row('Total con IVA', `<strong>${eur(r.total)}</strong>`) +
+      (r.irpfPct > 0 ? row(`Retención IRPF (${pctEs(r.irpfPct)})`, '− ' + eur(r.irpf)) + row('Líquido a cobrar', `<strong>${eur(r.liquido)}</strong>`) : '')
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Recuerda: para quitar el IVA se divide entre (1 + tipo), por ejemplo entre 1,21 con el 21 %.<br><br>
+    ¿Quieres que tus facturas calculen el IVA solas? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return { subject: 'Tu desglose de IVA — Factulista', html: buildEmailHtml('Tu desglose de IVA', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer) }
+}
+
+// ── Asistente ¿qué IVA pongo en mi factura? ────────────────────────────────────
+// Los textos salen de catálogos del servidor; del cliente solo llegan claves y números.
+const IVA_MENCIONES: Record<string, string> = {
+  EX_SANIT: 'Operación exenta de IVA en virtud del artículo 20.Uno.3º de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  EX_ENSEN: 'Operación exenta de IVA en virtud del artículo 20.Uno.9º de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  EX_CLASES: 'Operación exenta de IVA en virtud del artículo 20.Uno.10º de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  EX_SEGUROS: 'Operación exenta de IVA en virtud del artículo 20.Uno.16º de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  EX_FINAN: 'Operación exenta de IVA en virtud del artículo 20.Uno.18º de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  EX_VIVIENDA: 'Operación exenta de IVA en virtud del artículo 20.Uno.23º.b) de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  ISP_UE: 'Inversión del sujeto pasivo (artículo 196 de la Directiva 2006/112/CE). Operación no sujeta al IVA español en virtud del artículo 69.Uno.1º de la Ley 37/1992.',
+  NOSUJ_B2B: 'Operación no sujeta al IVA español en virtud del artículo 69.Uno.1º de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  NOSUJ_69DOS: 'Operación no sujeta al IVA español en virtud del artículo 69.Dos de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  EIC: 'Entrega intracomunitaria exenta de IVA en virtud del artículo 25 de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  EXPORT: 'Exportación exenta de IVA en virtud del artículo 21 de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  ISP_OBRAS: 'Inversión del sujeto pasivo según el artículo 84.Uno.2º.f) de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+  ISP_OTROS: 'Inversión del sujeto pasivo según el artículo 84.Uno.2º de la Ley 37/1992, del Impuesto sobre el Valor Añadido.',
+}
+const IVA_SITUACIONES: Record<string, string> = {
+  ue_b2b_serv: 'Servicio a una empresa de otro país de la UE',
+  oss_serv: 'Servicio electrónico a un particular de la UE (por encima de 10.000 €)',
+  fuera_b2b_serv: 'Servicio a una empresa de fuera de la UE o de Canarias, Ceuta o Melilla',
+  fuera_b2c_69dos: 'Servicio profesional a un particular de fuera de la UE o de Canarias, Ceuta o Melilla',
+  eic: 'Venta de productos a una empresa de otro país de la UE',
+  oss_bienes: 'Venta a distancia a un particular de la UE (por encima de 10.000 €)',
+  ue_b2c_origen: 'Venta a distancia a un particular de la UE (por debajo de 10.000 €)',
+  export: 'Exportación de productos',
+  isp_obras: 'Obra como subcontratista (inversión del sujeto pasivo)',
+  isp_bienes: 'Venta de productos con inversión del sujeto pasivo',
+  exenta: 'Actividad exenta de IVA',
+  alquiler_local: 'Alquiler de local u oficina',
+  nacional_serv: 'Servicio con IVA español',
+  nacional_bienes: 'Venta de productos con IVA español',
+}
+
+function buildAsistenteIvaEmail(nombre: string, raw: unknown): { subject: string; html: string } {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const n = parseNums(raw, ['ivaPct', 'rePct', 'retPct', 'base', 'iva', 'recargo', 'retencion', 'total'])
+  const situ = IVA_SITUACIONES[String(o.situacion)] ?? null
+  const mencion = IVA_MENCIONES[String(o.mencion)] ?? null
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes el resultado del asistente «¿Qué IVA pongo en mi factura?» de factulista.com.</p>`
+  let rows = ''
+  if (n) {
+    const ivaTxt = n.ivaPct === -2 ? 'IVA del país de tu cliente (OSS)' : n.ivaPct < 0 ? 'Sin IVA' : n.ivaPct === 0 ? 'Exenta' : pctEs(n.ivaPct)
+    rows = (situ ? row('Tu caso', situ) : '') +
+      row('IVA', `<strong>${ivaTxt}</strong>`) +
+      (n.rePct > 0 ? row('Recargo de equivalencia', pctEs(n.rePct)) : '') +
+      row('Retención IRPF', n.retPct > 0 ? pctEs(n.retPct) : 'No lleva') +
+      (n.base > 0 && n.ivaPct !== -2
+        ? row('Ejemplo: base imponible', eur(n.base)) + (n.iva > 0 ? row('IVA', '+ ' + eur(n.iva)) : '') +
+          (n.recargo > 0 ? row('Recargo', '+ ' + eur(n.recargo)) : '') + (n.retencion > 0 ? row('Retención', '− ' + eur(n.retencion)) : '') +
+          row('Total a cobrar', `<strong>${eur(n.total)}</strong>`)
+        : '')
+  }
+  const menc = mencion
+    ? `<p style="padding:16px 28px 0;margin:0;color:#374151;"><strong>Frase que debes poner en la factura:</strong></p><p style="margin:8px 28px 0;padding:12px 14px;background:#f5f5f5;border-left:3px solid #000;color:#111827;font-size:0.9rem;">${mencion}</p>`
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Orientación general basada en la Ley 37/1992 del IVA. Ante situaciones especiales, consulta con tu asesor.<br><br>
+    ¿Quieres que tus facturas incluyan la mención legal correcta automáticamente? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return { subject: 'El IVA de tu factura — Factulista', html: buildEmailHtml('El IVA de tu factura', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>' + menc, footer) }
+}
+
+// ── Calculadora IPC ─────────────────────────────────────────────────────────────
+function parsePares(raw: unknown, max: number): [number, number][] {
+  if (!Array.isArray(raw)) return []
+  const out: [number, number][] = []
+  for (const it of raw.slice(0, max)) {
+    if (!Array.isArray(it) || it.length < 2) continue
+    const a = Number(it[0]), b = Number(it[1])
+    if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) < 1e9 && Math.abs(b) < 1e9) out.push([Math.round(a * 100) / 100, Math.round(b * 100) / 100])
+  }
+  return out
+}
+const MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+
+function buildIpcEmail(nombre: string, raw: unknown): { subject: string; html: string } {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const n = parseNums(raw, ['pct', 'referencia', 'totalAntes', 'totalDespues'])
+  const lineas = parsePares(o.lineas, 20)
+  const modo = String(o.modo)
+  let motivo = 'Porcentaje propio'
+  if (n && modo === 'mes') { const y = Math.floor(n.referencia / 100), m = Math.round(n.referencia % 100); if (m >= 1 && m <= 12) motivo = `IPC interanual de ${MESES_ES[m - 1]} de ${y}` }
+  if (n && modo === 'acum') motivo = `IPC acumulado desde diciembre de ${Math.round(n.referencia)}`
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes la actualización de tus precios calculada en factulista.com.</p>`
+  const rows = n
+    ? row('Referencia', motivo) + row('Subida aplicada', `<strong>${pctEs(n.pct)}</strong>`) +
+      lineas.map(([a, b], i) => row(`Precio ${i + 1}`, `${eur(a)} → <strong>${eur(b)}</strong>`)).join('') +
+      row('Total de tus tarifas', `${eur(n.totalAntes)} → <strong>${eur(n.totalDespues)}</strong>`)
+    : ''
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Precios sin IVA. Datos del IPC publicados por el Instituto Nacional de Estadística (INE).<br><br>
+    ¿Quieres tener tus tarifas y presupuestos siempre actualizados? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return { subject: 'Tus precios actualizados con el IPC — Factulista', html: buildEmailHtml('Tus precios actualizados con el IPC', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer) }
+}
+
+// ── Calculadora recargo de equivalencia ────────────────────────────────────────
+function buildRecargoEmail(nombre: string, raw: unknown): { subject: string; html: string } {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const n = parseNums(raw, ['base', 'iva', 'recargo', 'total', 'pvp', 'margen'])
+  const minorista = o.minorista === true
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes el cálculo del recargo de equivalencia hecho en factulista.com.</p>`
+  const rows = !n ? '' : minorista
+    ? row('Precio de compra (base)', eur(n.base)) + row('IVA que pagas', '+ ' + eur(n.iva)) + row('Recargo que pagas', '+ ' + eur(n.recargo)) +
+      row('Tu coste real por unidad', `<strong>${eur(n.total)}</strong>`) + row('Precio de venta (IVA incluido)', `<strong>${eur(n.pvp)}</strong>`) +
+      row('Margen sobre el precio de venta', pctEs(n.margen)) + row('Beneficio bruto por unidad', eur(Math.round((n.pvp - n.total) * 100) / 100))
+    : row('Base imponible', eur(n.base)) + row('IVA', '+ ' + eur(n.iva)) + row('Recargo de equivalencia', '+ ' + eur(n.recargo)) +
+      row('Total factura', `<strong>${eur(n.total)}</strong>`) + row('A ingresar en tu modelo 303 (IVA + recargo)', eur(Math.round((n.iva + n.recargo) * 100) / 100))
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Tipos del recargo de equivalencia (art. 161 de la Ley 37/1992): 5,2 %, 1,4 %, 0,5 % y 1,75 % para el tabaco.<br><br>
+    ¿Quieres facturar con el recargo calculado automáticamente? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return { subject: 'Tu cálculo del recargo de equivalencia — Factulista', html: buildEmailHtml('Recargo de equivalencia', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer) }
+}
+
+// ── Calculadora de amortización ────────────────────────────────────────────────
+const AMORT_BIENES: Record<string, string> = {
+  'eds-info': 'Ordenadores, tabletas, móviles, impresoras y software', 'eds-mob': 'Mobiliario, instalaciones, enseres y otros bienes', 'eds-maq': 'Maquinaria',
+  'eds-trans': 'Vehículos y elementos de transporte', 'eds-util': 'Útiles y herramientas', 'eds-edif': 'Edificios, locales y otras construcciones',
+  'edn-info': 'Ordenadores y equipos para procesos de información', 'edn-soft': 'Programas informáticos (software)', 'edn-elec': 'Equipos electrónicos',
+  'edn-mob': 'Mobiliario', 'edn-inst': 'Instalaciones', 'edn-maq': 'Maquinaria', 'edn-util': 'Útiles y herramientas', 'edn-utill': 'Utillaje',
+  'edn-transext': 'Vehículos y elementos de transporte externo', 'edn-camion': 'Autocamiones', 'edn-med': 'Equipos médicos y asimilados',
+  'edn-enseres': 'Otros enseres', 'edn-edifcom': 'Edificios comerciales, administrativos y de servicios', 'edn-edifind': 'Edificios industriales', 'edn-otros': 'Otros elementos',
+}
+function buildAmortEmail(nombre: string, raw: unknown): { subject: string; html: string } {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const n = parseNums(raw, ['precio', 'coef', 'anoInicio', 'mesInicio'])
+  const cuotas = parsePares(o.cuotas, 120)
+  const bien = AMORT_BIENES[String(o.bien)] ?? 'Bien de inversión'
+  const regimen = o.regimen === 'edn' ? 'Estimación directa normal o sociedad (tabla del art. 12 LIS)' : 'Estimación directa simplificada (tabla simplificada)'
+  const saludo = nombre ? `Hola <strong>${escapeHtml(nombre)}</strong>,` : 'Hola,'
+  const intro = `<p style="padding:16px 28px 0;margin:0;color:#374151;">${saludo}<br><br>Aquí tienes tu cuadro de amortización calculado en factulista.com.</p>`
+  let rows = ''
+  if (n) {
+    const m = Math.round(n.mesInicio)
+    rows = row('Bien', escapeHtml(bien)) + row('Régimen', regimen) + row('Precio de compra', eur(n.precio)) + row('Coeficiente', pctEs(n.coef)) +
+      row('Puesta en uso', (m >= 1 && m <= 12 ? MESES_ES[m - 1] + ' de ' : '') + Math.round(n.anoInicio)) +
+      cuotas.map(([y, c]) => row(`Amortización ${Math.round(y)}`, eur(c))).join('')
+  }
+  const footer = `<p style="margin:0;font-size:0.82rem;color:#065f46;">Cálculo orientativo con las tablas oficiales de amortización. Anota el bien en tu libro registro de bienes de inversión.<br><br>
+    ¿Quieres llevar tus gastos y amortizaciones al día? <a href="https://app.factulista.com/registro" style="color:#065f46;font-weight:600;">Pruébalo gratis en Factulista</a>.</p>`
+  return { subject: 'Tu cuadro de amortización — Factulista', html: buildEmailHtml('Tu cuadro de amortización', intro + '<table style="width:100%;border-collapse:collapse;margin-top:12px;"><tbody>' + rows + '</tbody></table>', footer) }
 }
 
 async function addLeadToBrevo(email: string, nombre: string, origen: string): Promise<boolean> {
@@ -532,6 +709,16 @@ export async function POST(req: NextRequest) {
                   ? buildSlEmail(nombreLead, parseSlResumen(body.resumen))
                   : origen === 'calculadoras-indice'
                     ? buildIndiceEmail(nombreLead)
+                    : origen === 'calculadora-quitar-iva'
+                      ? buildQuitarIvaEmail(nombreLead, body.resumen)
+                      : origen === 'asistente-iva-factura'
+                        ? buildAsistenteIvaEmail(nombreLead, body.resumen)
+                        : origen === 'calculadora-ipc'
+                          ? buildIpcEmail(nombreLead, body.resumen)
+                          : origen === 'calculadora-recargo-equivalencia'
+                            ? buildRecargoEmail(nombreLead, body.resumen)
+                            : origen === 'calculadora-amortizacion'
+                              ? buildAmortEmail(nombreLead, body.resumen)
                     : buildLeadEmail(nombreLead, parseLeadResumen(body.resumen))
         const r = await new Resend(resendKey).emails.send({ from: FROM_EMAIL, to: email, subject: mail.subject, html: mail.html })
         emailSent = !!r?.data?.id
